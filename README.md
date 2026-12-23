@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-Play **Retro Rail: Japan!** and **Japanese Rail Sim: Operating the MEITETSU Line** with the two-lever PlayStation 1 "Densha de GO!" controller (SLPH-00051) on a USB adapter, on **Linux** and **Windows**.
+Play **Retro Rail: Japan!**, **Japanese Rail Sim: Operating the MEITETSU Line** and **JR EAST Train Simulator** with the two-lever PlayStation 1 "Densha de GO!" controller (SLPH-00051) on a USB adapter, on **Linux** and **Windows**.
 
 ![Main window](docs/screenshots/en_2_xbox.png)
 
@@ -40,9 +40,13 @@ The profile needs no launch option and no choice of mode. The game sees an Xbox 
 
 If the power notch jumps back and forth while you move the lever, tick **Smooth the power lever**. The setting is saved per game profile.
 
+### JR EAST Train Simulator
+
+The game gets key presses, so it needs no driver and no launch option, but its window must be in front. Choose in the profile whether the train has one lever (e.g. E233) or two (e.g. 211), how many brake notches it has, and your keyboard layout. A is confirm and horn, B is ATS confirm, C is EB reset, START is pause, SELECT shows or hides the cab. If the notches get out of step, put both levers in their home position. The 185 series and the KiHa 54 aren't supported yet.
+
 ## Status
 
-The MEITETSU profile is confirmed in the game on Linux.
+The MEITETSU profile is confirmed in the game on Linux. The JR EAST profile has only been tested in simulation so far.
 
 
 ZUIKI mode and Xbox mode are confirmed in the game on Linux; ZUIKI mode is the better choice. The Windows version has not been tested with real hardware yet. On Windows the game also sees the adapter itself; if it asks you to set up a controller, cancel that. Adapters that can't report left and right at the same time may confuse some power notches.

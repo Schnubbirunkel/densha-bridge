@@ -384,6 +384,88 @@ class KeyboardOut(StepOut):
             self.pad.set(self.ARROWS[(axis, v)], value == v)
 
 
+class Handle:
+    """Ein Hebel im Spiel mit Tasten fuer eine Stufe Richtung Fahren (up), eine Richtung Bremse
+    (down), Neutral und Notbremse. Die Taste fuer Neutral gilt aus jeder Stellung und gleicht
+    deshalb den Zaehler ab."""
+
+    def __init__(self, up, down, neutral, eb=None, bottom=0):
+        self.up, self.down, self.neutral, self.eb, self.bottom = up, down, neutral, eb, bottom
+        self.goal = 0
+        self.current = None         # Stufe im Spiel, None = unbekannt
+
+    def step(self):
+        """-> Taste fuer den naechsten Schritt oder None"""
+        goal = -9 if self.goal == -9 else max(self.goal, self.bottom)
+        if goal == self.current:
+            return None
+        if goal == -9:
+            self.current = -9
+            return self.eb
+        if self.current in (None, -9) or goal == 0 or goal * self.current < 0:
+            self.current = 0
+            return self.neutral
+        up = goal > self.current
+        self.current += 1 if up else -1
+        return self.up if up else self.down
+
+
+class JrEastOut(KeyboardOut):
+    """JR EAST Train Simulator, ueber dessen feste Tastenbelegung.
+
+    Zuege mit einem Hebel (etwa E233): Q = Richtung Bremse, Z = Richtung Fahren, S = Neutral,
+    1 = Notbremse. Zuege mit zwei Hebeln (etwa 211): Bremse mit Punkt, Komma, M und /, Fahren mit
+    Z, A und S. Das Spiel wertet Buchstaben aus, die Namen hier meinen aber die Lage auf der
+    US-Tastatur. Auf einer deutschen liegt Z dort, wo die US-Tastatur Y hat, und die Taste, die
+    Windows der US-Taste / zuordnet, ist das # (BACKSLASH)."""
+    KEYS = {"A": "ENTER", "B": "SPACE", "C": "E", "START": "ESC", "SELECT": "C"}
+    LAYOUTS = {"qwerty": ("Z", "SLASH"), "qwertz": ("Y", "BACKSLASH")}
+
+    def __init__(self, pad, cfg):
+        super().__init__(pad, {**self.KEYS, "hoch": "", "runter": "", "notbremse": ""}, -8)
+        z, slash = self.LAYOUTS[cfg["layout"]]
+        self.both = cfg["levers"] == 2      # Hebel getrennt uebergeben statt zusammengefasst
+        if self.both:
+            self.handles = [Handle("COMMA", "DOT", "M", slash, -cfg["brakes"]), Handle(z, "A", "S")]
+        else:
+            self.handles = [Handle(z, "Q", "S", "1", -cfg["brakes"])]
+        self.moved = False          # gesendet wird erst beim ersten Hebelzug
+
+    @classmethod
+    def names(cls):
+        """Alle Tasten, die vorkommen koennen."""
+        return {"Q", "S", "1", "DOT", "COMMA", "M", "A", *cls.KEYS.values(),
+                *cls.ARROWS.values(), *(k for keys in cls.LAYOUTS.values() for k in keys)}
+
+    def resume(self):
+        self.paused = False         # der naechste Hebelzug gleicht ab
+
+    def notch(self, n, now):
+        """n: gemeinsame Stufe, bei Zuegen mit zwei Hebeln (Bremse, Fahren)"""
+        if self.paused:
+            self.moved = False
+            for h in self.handles:
+                h.current = None
+            return
+        self.moved = True
+        for h, goal in zip(self.handles, (-n[0], n[1]) if self.both else (n,)):
+            h.goal = goal
+
+    def tick(self, now):
+        if now < self.next:
+            return True
+        if self.held is not None:
+            self.pad.set(self.held, False)
+            self.held, self.next = None, now + self.GAP
+            return True
+        name = next(filter(None, (h.step() for h in self.handles)), None) if self.moved else None
+        if name is None:
+            return False
+        self.pad.set(name, True)
+        self.held, self.next = name, now + self.PRESS
+        return True
+
+
 class ButtonLayer:
     """SELECT gehalten + A/B/C = Steuerkreuz hoch/runter/rechts, + Hebel = nur abgleichen.
     SELECT allein wird erst beim Loslassen gesendet."""

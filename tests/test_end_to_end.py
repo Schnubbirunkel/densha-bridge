@@ -163,6 +163,30 @@ def test_setup_then_play(rig):
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
     until(lambda: win.engine.mode is None)
 
+    # Profil JR EAST mit zwei Hebeln: jeder Hebel hat eigene Tasten
+    win.home.games.setCurrentIndex(win.home.games.findData("jreast"))
+    win.home.jr_levers.setCurrentIndex(win.home.jr_levers.findData(2))
+    win.home.jr_layout.setCurrentIndex(win.home.jr_layout.findData("qwertz"))
+    adapter.set(0, 0)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == 0)
+    win.home.toggle.click()
+    until(lambda: win.engine.mode == "jreast")
+    time.sleep(0.5)
+    pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
+    presses.clear()
+    adapter.set(2, 0)
+    until(lambda: len(pressed()) == 4 and win.engine.out.held is None)
+    assert presses == [e.KEY_M, e.KEY_DOT, e.KEY_DOT, e.KEY_S]
+    adapter.set(2, 1)       # Fahren bei angelegter Bremse
+    until(lambda: len(pressed()) == 5 and win.engine.out.held is None)
+    assert presses[4:] == [e.KEY_Y]
+    adapter.set(2, 1, "A")
+    until(lambda: e.KEY_ENTER in pad.active_keys())
+    adapter.set(0, 0)
+    pad.close()
+    win.home.games.setCurrentIndex(win.home.games.findData("retro"))
+    until(lambda: win.engine.mode is None)
+
     # dasselbe als ZUIKI-Mascon
     if not os.access("/dev/uhid", os.W_OK):
         return

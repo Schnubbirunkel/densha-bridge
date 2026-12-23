@@ -8,7 +8,7 @@ if sys.platform != "win32":
 import ctypes
 
 from densha_bridge import windows
-from densha_bridge.core import BridgeError
+from densha_bridge.core import BridgeError, JrEastOut
 from densha_bridge.gui import Home
 
 
@@ -25,7 +25,7 @@ def test_structures_and_pov():
 
 
 def test_every_key_has_a_scancode():
-    assert all(k in windows.SCAN or k in windows.EXTENDED for k in Home.KEYS if k)
+    assert all(k in windows.SCAN or k in windows.EXTENDED for k in {*Home.KEYS, *JrEastOut.names()} if k)
 
 
 def test_keyboard_reaches_windows():

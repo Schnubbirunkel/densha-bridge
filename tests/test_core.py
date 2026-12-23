@@ -1,7 +1,9 @@
 from itertools import combinations, permutations, product
 
-from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, KeyboardOut,
-                                MeitetsuOut, XboxOut, analyse_brake, analyse_power)
+import pytest
+
+from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, JrEastOut,
+                                KeyboardOut, MeitetsuOut, XboxOut, analyse_brake, analyse_power)
 from densha_bridge.updater import ASSET, parse_release
 
 LINES = {1: "K1", 2: "K2", 4: "K3", 8: "K4"}
@@ -298,6 +300,81 @@ def test_meitetsu_recovers_after_menu_buttons_and_select():
     assert game.notch == 5
     layer.update({**idle, "C": True}, game.now)
     assert game.sent[-1] == "LB"
+
+
+class JrEast:
+    """Das Spiel laut Handbuch. layout: US-Lage der Taste -> Buchstabe, den das Spiel sieht."""
+    ONE = {"Q": ("h", -1), "Z": ("h", 1), "S": ("h", 0), "1": ("h", -9)}
+    TWO = {"DOT": ("b", -1), "COMMA": ("b", 1), "M": ("b", 0), "/": ("b", -9),
+           "Z": ("p", 1), "A": ("p", -1), "S": ("p", 0)}
+    LAYOUT = {"qwerty": {"SLASH": "/"}, "qwertz": {"Y": "Z", "Z": "Y", "BACKSLASH": "/"}}
+
+    def __init__(self, levers, layout, brakes, start):
+        self.keys, self.layout = (self.ONE, self.TWO)[levers - 1], self.LAYOUT[layout]
+        self.pos, self.bottom, self.now, self.sent = dict(start), -brakes, 0.0, []
+
+    def set(self, name, down):
+        if down:
+            self.sent.append(name)
+            lever, move = self.keys[self.layout.get(name, name)]
+            n = self.pos[lever]
+            if move in (0, -9):
+                self.pos[lever] = move
+            elif n == -9:
+                self.pos[lever] = self.bottom if move > 0 else -9
+            else:
+                self.pos[lever] = max(self.bottom, min(5, n + move))
+
+    def run(self, out):
+        for _ in range(600):
+            out.tick(self.now)
+            self.now += 0.005
+
+
+@pytest.mark.parametrize("layout", ["qwerty", "qwertz"])
+@pytest.mark.parametrize("brakes", [7, 8])
+def test_jreast_one_lever(layout, brakes):
+    cfg = {"levers": 1, "brakes": brakes, "layout": layout}
+    shown = lambda n: n if n == -9 else max(n, -brakes)
+    for first in range(-9, 6):
+        for second in range(-9, 6):
+            game = JrEast(1, layout, brakes, {"h": -4})
+            out = JrEastOut(game, cfg)
+            game.run(out)
+            assert not game.sent                # ohne Hebelzug passiert nichts
+            for n in (first, second):
+                out.notch(n, game.now)
+                game.run(out)
+                assert game.pos["h"] == shown(n), (first, second)
+
+
+@pytest.mark.parametrize("layout", ["qwerty", "qwertz"])
+def test_jreast_two_levers_move_independently(layout):
+    game = JrEast(2, layout, 8, {"b": -9, "p": 3})
+    out = JrEastOut(game, {"levers": 2, "brakes": 8, "layout": layout})
+    for brake, power in ((8, 0), (3, 0), (3, 4), (0, 4), (0, 2), (9, 2), (7, 0), (0, 5)):
+        out.notch((brake, power), game.now)
+        game.run(out)
+        assert game.pos == {"b": -brake, "p": power}
+
+
+def test_jreast_syncs_after_select():
+    game, idle = JrEast(1, "qwerty", 8, {"h": 0}), dict.fromkeys(BUTTONS, False)
+    out = JrEastOut(game, {"levers": 1, "brakes": 8, "layout": "qwerty"})
+    layer = ButtonLayer(out)
+    layer.notch(-2, 0)
+    game.run(out)
+    layer.update({**idle, "SELECT": True}, game.now)
+    sent = len(game.sent)
+    layer.notch(-6, game.now)
+    game.run(out)
+    layer.update(idle, game.now)
+    game.run(out)
+    assert len(game.sent) == sent
+    game.pos["h"] = 3                           # im Menue verstellt
+    layer.notch(-5, game.now)
+    game.run(out)
+    assert game.pos["h"] == -5
 
 
 def test_select_alone_still_works():

@@ -15,19 +15,21 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import updater
-from .core import (BUTTONS, XBOX_EB, CalibrationError, MeitetsuOut, StepOut, analyse_brake,
-                   analyse_power, notch_name)
+from .core import (BUTTONS, XBOX_EB, CalibrationError, JrEastOut, MeitetsuOut, StepOut,
+                   analyse_brake, analyse_power, notch_name)
 from .engine import Engine, backend
 from .i18n import LANGS, T, set_lang
 from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_config
 
 # Spielprofile: Name und Steam-Nummer. Retro Rail merkt sich den gewaehlten Modus samt
-# Einstellungen, Meitetsu hat genau einen.
+# Einstellungen, die anderen Spiele haben genau einen.
 GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
-         "meitetsu": ("Japanese Rail Sim: MEITETSU Line", 2281540)}
+         "meitetsu": ("Japanese Rail Sim: MEITETSU Line", 2281540),
+         "jreast": ("JR EAST Train Simulator", 2111630)}
 
 DEFAULTS = {
-    "game": "retro", "smooth": {"retro": False, "meitetsu": True}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
+    "game": "retro", "smooth": {"retro": False, "meitetsu": True, "jreast": True},
+    "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -383,6 +385,19 @@ class Home(QWidget):
         self.key_box = self.form(rows, self.changed)
         right.addWidget(self.key_box)
 
+        jr = cfg["jreast"]
+        self.jr_levers, self.jr_brakes, self.jr_layout = QComboBox(), QComboBox(), QComboBox()
+        self.jr_levers.addItem(T("ein Hebel (z. B. E233)"), 1)
+        self.jr_levers.addItem(T("zwei Hebel (z. B. 211)"), 2)
+        for n in (8, 7):
+            self.jr_brakes.addItem(f"B1 - B{n}", n)
+        self.jr_layout.addItem(T("Deutsch (QWERTZ)"), "qwertz")
+        self.jr_layout.addItem(T("Englisch (QWERTY)"), "qwerty")
+        self.jr_box = self.form([(T("Zug im Spiel"), self.jr_levers, jr["levers"]),
+                                 (T("Bremsstufen im Zug"), self.jr_brakes, jr["brakes"]),
+                                 (T("Tastatur am PC"), self.jr_layout, jr["layout"])], self.changed)
+        right.addWidget(self.jr_box)
+
         self.bottom = QCheckBox(T("Im Spiel führt „Stufe runter“\nvon B8 weiter in die Notbremse"))
         self.bottom.setChecked(cfg["bottom"] == -9)
         self.bottom.toggled.connect(self.changed)
@@ -458,8 +473,8 @@ class Home(QWidget):
         return box
 
     def mode(self):
-        if self.games.currentData() == "meitetsu":
-            return "meitetsu"
+        if self.games.currentData() != "retro":
+            return self.games.currentData()
         return next(m for m, r in self.radios.items() if r.isChecked())
 
     def changed(self, *_):
@@ -471,6 +486,7 @@ class Home(QWidget):
         self.game.setText(T("{spiel} starten", spiel=GAMES[game][0]))
         self.key_box.setVisible(mode == "tastatur")
         self.xbox_box.setVisible(mode == "xbox")
+        self.jr_box.setVisible(mode == "jreast")
         self.copy.setVisible(mode == "zuiki")
         self.bottom.setVisible(mode in ("xbox", "tastatur"))
         self.info.setText({
@@ -482,12 +498,18 @@ class Home(QWidget):
             "tastatur": T("Gleiche Tasten wählen wie im Spiel unter Options > Controls."),
             "meitetsu": T("Das Spiel sieht einen Xbox-Controller. Es kennt nur 7 Bremsstufen, B8 "
                           "wirkt deshalb wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in "
-                          "Menüs drücken, während der Fahrt verstellen sie die Stufe.")}[mode])
-        if game == "retro":         # die Wahl fuer Retro Rail merken, auch wenn Meitetsu dran ist
+                          "Menüs drücken, während der Fahrt verstellen sie die Stufe."),
+            "jreast": T("Das Spiel bekommt Tastendrücke, ein Treiber ist nicht nötig. Sein Fenster "
+                        "muss dabei im Vordergrund sein.\n\nA = Bestätigen und Hupe\nB = "
+                        "ATS bestätigen\nC = EB-Reset")}[mode])
+        if game == "retro":         # die Wahl fuer Retro Rail merken, auch wenn ein anderes Spiel dran ist
             self.win.cfg["mode"] = mode
         self.engine.smooth = self.win.cfg["smooth"][game] = self.smooth.isChecked()
         self.win.cfg.update(game=game, bottom=-9 if self.bottom.isChecked() else -8,
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
+                            jreast={"levers": self.jr_levers.currentData(),
+                                    "brakes": self.jr_brakes.currentData(),
+                                    "layout": self.jr_layout.currentData()},
                             keys={k: c.currentData() for k, c in self.combos.items()})
         save_config(self.win.cfg)
 
@@ -542,7 +564,7 @@ class Home(QWidget):
         self.setup.setEnabled(not mode)
         access = backend.has_access(self.mode())
         self.perm.setVisible(not access)
-        for w in (*self.radios.values(), self.key_box, self.bottom):
+        for w in (*self.radios.values(), self.key_box, self.jr_box, self.bottom):
             w.setEnabled(not mode)
         name = "stop" if mode else "main"
         if self.toggle.objectName() != name:
@@ -557,7 +579,10 @@ class Home(QWidget):
             text, color = T("Läuft."), GREEN
             if n is not None:
                 text += " " + T("Stufe:") + " " + notch_name(n)
-            if isinstance(out, MeitetsuOut):
+            if isinstance(out, JrEastOut):
+                text += "\n" + T("Stimmt die Stufe im Spiel nicht, beide Hebel kurz in "
+                                 "Grundstellung bringen.")
+            elif isinstance(out, MeitetsuOut):
                 text += "\n" + T("In Menüs die Hebel nicht bewegen, oder dabei SELECT halten: Sie "
                                  "drücken dort Tasten.")
             elif isinstance(out, StepOut):
@@ -584,8 +609,13 @@ class Window(QStackedWidget):
     def __init__(self, check_updates=True):
         super().__init__()
         self.cfg = load_config()
+        first_jr = "jreast" not in self.cfg
         for key, value in DEFAULTS.items():
             self.cfg.setdefault(key, copy.deepcopy(value))
+        for game, on in DEFAULTS["smooth"].items():     # Spiele, die spaeter dazukamen
+            self.cfg["smooth"].setdefault(game, on)
+        if first_jr and QLocale.system().name()[:2] in ("de", "cs", "hu", "sk", "sl", "hr"):
+            self.cfg["jreast"]["layout"] = "qwertz"
         self.cfg.setdefault("lang", "de" if QLocale.system().name().startswith("de") else "en")
         if self.cfg["game"] not in GAMES:
             self.cfg["game"] = "retro"
@@ -757,6 +787,21 @@ class Window(QStackedWidget):
         self.open_url(f"steam://rungameid/{GAMES[self.cfg['game']][1]}")
 
     def help(self):
+        if self.cfg["game"] == "jreast":
+            text = T("<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Auswählen, ob der Zug "
+                     "im Spiel einen oder zwei Hebel hat<br>3. Verbinden<br>4. Spiel starten und in "
+                     "sein Fenster klicken<br>Dieses Fenster dabei offen lassen.<br><br>"
+                     "<b>Tasten</b><br>A = Bestätigen und Hupe, B = ATS bestätigen, C = EB-Reset, "
+                     "START = Pause und Zurück, SELECT = Führerstand ein/aus. SELECT halten und "
+                     "A = Pfeil hoch, B = Pfeil runter, C = Pfeil rechts. In der Fahrt schalten "
+                     "Pfeil hoch und runter die Fahrtrichtung.<br><br>"
+                     "<b>Stufen im Spiel verrutscht?</b><br>Beide Hebel in Grundstellung: Das setzt "
+                     "auch das Spiel auf N.<br><br>"
+                     "<b>Der Hebel geht nur in eine Richtung?</b><br>Unter „Tastatur am PC“ die andere "
+                     "Belegung wählen.<br><br>"
+                     "Die Baureihe 185 und der KiHa 54 haben eine eigene Steuerung und gehen noch nicht.")
+            QMessageBox.information(self, T("Hilfe"), text)
+            return
         text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Japanese Rail Sim: Operating the "
                  "MEITETSU Line &gt; Eigenschaften &gt; Controller &gt; Steam Input deaktivieren. "
                  "Eine Startoption ist nicht nötig.<br><br>"

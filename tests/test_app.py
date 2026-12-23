@@ -69,7 +69,28 @@ def test_each_game_has_its_own_profile(window, monkeypatch):
     assert win.engine.smooth
     win.home.games.setCurrentIndex(1)
     win.home.smooth.setChecked(False)
-    assert json.loads(path.read_text())["smooth"] == {"retro": True, "meitetsu": False}
+    assert json.loads(path.read_text())["smooth"] == {"retro": True, "meitetsu": False,
+                                                         "jreast": True}
+
+
+def test_jreast_profile_joins_an_existing_config(tmp_path, monkeypatch):
+    path = tmp_path / "densha-bridge.json"
+    path.write_text(json.dumps({"game": "meitetsu", "smooth": {"retro": True, "meitetsu": False}}))
+    monkeypatch.setattr(util, "CONFIG", path)
+    monkeypatch.setattr(gui.QLocale, "system", lambda: gui.QLocale("de_DE"))
+    app = QApplication.instance() or QApplication(sys.argv)
+    win = gui.Window(check_updates=False)
+    win.show()
+    app.processEvents()
+    home = win.home
+    assert not home.smooth.isChecked() and not home.jr_box.isVisible()
+    home.games.setCurrentIndex(home.games.findData("jreast"))
+    assert home.mode() == "jreast" and home.jr_box.isVisible() and home.smooth.isChecked()
+    home.jr_levers.setCurrentIndex(1)
+    win.close()
+    saved = json.loads(path.read_text())
+    assert saved["jreast"] == {"levers": 2, "brakes": 8, "layout": "qwertz"}
+    assert saved["smooth"] == {"retro": True, "meitetsu": False, "jreast": True}
 
 
 def test_restart_after_update_warns_only_while_connected(window, monkeypatch):

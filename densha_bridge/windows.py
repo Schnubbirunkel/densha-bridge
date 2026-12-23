@@ -155,7 +155,8 @@ SCAN |= {c: 0x1E + i for i, c in enumerate("ASDFGHJKL")}
 SCAN |= {c: 0x2C + i for i, c in enumerate("ZXCVBNM")}
 SCAN |= {c: 0x02 + i for i, c in enumerate("1234567890")}
 SCAN |= {"ESC": 0x01, "BACKSPACE": 0x0E, "TAB": 0x0F, "ENTER": 0x1C, "LEFTCTRL": 0x1D,
-         "LEFTSHIFT": 0x2A, "SPACE": 0x39}
+         "LEFTSHIFT": 0x2A, "SPACE": 0x39, "BACKSLASH": 0x2B, "COMMA": 0x33, "DOT": 0x34,
+         "SLASH": 0x35}
 EXTENDED = {"UP": 0x48, "LEFT": 0x4B, "RIGHT": 0x4D, "DOWN": 0x50}
 
 
