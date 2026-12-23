@@ -3,6 +3,7 @@
 Hebel-Kodierung und ZUIKI-Achsenwerte stammen aus der Dokumentation und den
 Projekten von Marc Riera (ddgo-converter, OpenBVE-Plugin DenshaDeGoInput).
 """
+import math
 from collections import deque
 
 from .i18n import T
@@ -480,40 +481,90 @@ class JrEastOut(HandleOut, KeyboardOut):
         return (-n[0], n[1]) if self.both else (n,)
 
 
+class Dial:
+    """Ein Hebel im Spiel, der dem Winkel eines Sticks folgt. Jede Stufe hat ihren eigenen Winkel,
+    es kann also nichts verrutschen. Der Stick rollt von Stufe zu Stufe und bleibt dort stehen. In
+    Stufe 0 laesst er nach kurzer Zeit los: dann steht der Hebel im Spiel sowieso auf 0, und in
+    Menues bewegt sich nichts."""
+    STEP, HOLD = 0.04, 0.15
+
+    def __init__(self, side, angles):
+        self.side, self.angles = side, angles       # Grad, 0 = rechts, 90 = oben
+        self.goal = self.pos = None                 # pos None = Stick losgelassen
+        self.level = None                           # zuletzt verlangte Stufe
+        self.next = 0.0
+
+    def set(self, level):
+        if level != self.level:
+            self.level = self.goal = level
+
+    def tick(self, pad, now):
+        """True, solange der Stick noch unterwegs ist."""
+        if now < self.next:
+            return True
+        if self.pos == self.goal:
+            if self.pos == 0:
+                self.goal = self.pos = None
+                pad.stick(self.side, 0, 0)
+            return False
+        if self.goal is None:
+            return False
+        if self.pos is None:
+            self.pos = 0
+        else:
+            self.pos += 1 if self.goal > self.pos else -1
+        angle = math.radians(self.angles[self.pos])
+        pad.stick(self.side, math.cos(angle), math.sin(angle))
+        self.next = now + (self.HOLD if self.pos == self.goal == 0 else self.STEP)
+        return True
+
+
 class KyotoOut(HandleOut):
     """Japanese Rail Sim: Journey to Kyoto, ueber dessen Xbox-Belegung TYPE-A.
 
-    Zwei getrennte Hebel. Fahren 0..4: Steuerkreuz unten = eine Stufe mehr, rechts = eine weniger
-    (unter 0 beginnt die elektrische Bremse, deshalb nie rechts bis 0), oben = aus. Bremse
-    D, 1..7, Notbremse: B = staerker, A = schwaecher, X = loesen. A, B und das Steuerkreuz bedienen
-    auch die Menues. Danach ist die Stufe unbekannt, und der naechste Hebelzug gleicht ab."""
+    Zwei getrennte Hebel: linker Stick = Fahren 0..4, rechter Stick = Bremse D, 1..7, Notbremse.
+    Die Winkel sind aus der Steuerungsanzeige im Spiel abgemessen. Das Steuerkreuz taugt nicht zum
+    Fahren, im echten Spiel unter Proton kam es nicht an. Die Bremse geht wahlweise auch ueber
+    Knoepfe: B = staerker, A = schwaecher, X = loesen. A und B bedienen auch die Menues, danach ist
+    die Stufe unbekannt, und der naechste Hebelzug gleicht ab."""
     MAP = {"A": "A", "B": "B", "C": "RB", "START": "START", "SELECT": "LB"}
-    TOP, EMERGENCY = 4, -8          # Notbremse ist hier einfach die Stufe nach B7
+    POWER = (48, 25, -15, -55, -95)
+    BRAKE = (165, 189, 211, 234, 256, 278, 300, 323, 364)
+    TOP, EMERGENCY = 4, 8           # Notbremse ist hier einfach die Stufe nach B7
     both = True
 
-    def __init__(self, pad):
-        super().__init__(pad, "", "", "", self.EMERGENCY)
-        self.brake = Handle("A", "B", "X", bottom=self.EMERGENCY)
-        self.handles = [self.brake, Handle("DP_DOWN", "DP_RIGHT", "DP_UP")]
+    def __init__(self, pad, brake="stick"):
+        super().__init__(pad, "", "", "", -self.EMERGENCY)
+        self.power = Dial("L", self.POWER)
+        self.brake = Dial("R", self.BRAKE) if brake == "stick" else None
+        self.handles = [] if self.brake else [Handle("A", "B", "X", bottom=-self.EMERGENCY)]
 
     def goals(self, n):
-        brake, power = n
-        return self.EMERGENCY if brake == 9 else max(-brake, -7), min(power, self.TOP)
+        return (-self.EMERGENCY if n[0] == 9 else max(-n[0], -7),)
+
+    def notch(self, n, now):
+        if not self.paused:
+            self.power.set(min(n[1], self.TOP))
+            if self.brake:
+                self.brake.set(-self.goals(n)[0])
+            for h in self.handles:      # aus der Notbremse kommen Schritte nicht sicher an
+                if h.current == -self.EMERGENCY:
+                    h.current = None
+        super().notch(n, now)
 
     def tick(self, now):
-        if self.held == "B" and self.brake.goal == self.brake.current == self.EMERGENCY:
-            return False            # gedrueckt lassen, falls das Spiel hier langes Druecken will
-        return super().tick(now)
+        busy = self.power.tick(self.pad, now)
+        if self.brake:
+            return self.brake.tick(self.pad, now) or busy
+        h = self.handles[0]
+        if self.held == "B" and h.goal == h.current == -self.EMERGENCY:
+            return busy             # gedrueckt lassen, die Notbremse braucht langes Druecken
+        return super().tick(now) or busy
 
     def button(self, name, down):
         if down and name in ("A", "B"):
             self.forget()
         super().button(name, down)
-
-    def dpad(self, axis, value):
-        if value:
-            self.forget()
-        super().dpad(axis, value)
 
 
 class ButtonLayer:

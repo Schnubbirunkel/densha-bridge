@@ -163,7 +163,7 @@ def test_setup_then_play(rig):
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
     until(lambda: win.engine.mode is None)
 
-    # Profil Kyoto: Bremse mit Knoepfen, Fahren mit dem Steuerkreuz
+    # Profil Kyoto: jeder Hebel ist ein Stick
     win.home.games.setCurrentIndex(win.home.games.findData("kyoto"))
     adapter.set(0, 0)
     until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == 0)
@@ -171,18 +171,15 @@ def test_setup_then_play(rig):
     until(lambda: win.engine.mode == "kyoto")
     time.sleep(0.5)
     pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
-    hats = []
-
-    def moves():
-        while (ev := pad.read_one()) is not None:
-            if ev.type == e.EV_KEY and ev.value == 1 or ev.type == e.EV_ABS and ev.value:
-                hats.append((ev.code, ev.value))
-        return hats
-    adapter.set(2, 1)
-    want = [(e.BTN_NORTH, 1), (e.BTN_EAST, 1), (e.BTN_EAST, 1), (e.ABS_HAT0Y, -1), (e.ABS_HAT0Y, 1)]
-    until(lambda: win.engine.dec.brake == 2 and win.engine.dec.power == 1
-          and len(moves()) >= len(want) and win.engine.out.held is None)
-    assert sorted(hats) == sorted(want)
+    axis = lambda code: pad.absinfo(code).value
+    adapter.set(5, 2)
+    until(lambda: win.engine.out.power.pos == 2 and win.engine.out.brake.pos == 5)
+    assert axis(e.ABS_X) > 30000 and 5000 < axis(e.ABS_Y) < 12000       # rechts, etwas unten
+    assert axis(e.ABS_RY) > 30000 and 2000 < axis(e.ABS_RX) < 7000      # unten
+    adapter.set(0, 0)
+    until(lambda: win.engine.dec.notch == 0 and win.engine.out.power.pos is None
+          and win.engine.out.brake.pos is None)
+    assert not any(map(axis, (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)))
     pad.close()
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
     until(lambda: win.engine.mode is None)

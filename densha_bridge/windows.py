@@ -247,6 +247,12 @@ class XboxPad:
                 ((-1, "DP_UP"), (1, "DP_DOWN")):
             self.set(name, value == v)
 
+    def stick(self, side, x, y):
+        """x und y von -1 bis 1, y nach oben"""
+        setattr(self.report, f"sThumb{side}X", round(x * 32767))
+        setattr(self.report, f"sThumb{side}Y", round(y * 32767))
+        self.dll.vigem_target_x360_update(self.client, self.target, self.report)
+
     def close(self):
         self.dll.vigem_target_remove(self.client, self.target)
         self.dll.vigem_target_free(self.target)

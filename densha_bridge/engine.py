@@ -99,7 +99,7 @@ class Engine(threading.Thread):
         if mode == "meitetsu":
             return MeitetsuOut(backend.make_xbox(), notch)
         if mode == "kyoto":
-            return KyotoOut(backend.make_xbox())
+            return KyotoOut(backend.make_xbox(), cfg["kyoto"]["brake"])
         if mode == "jreast":
             return JrEastOut(backend.make_keyboard(JrEastOut.names()), cfg["jreast"])
         names = {n for n in cfg["keys"].values() if n} | set(KeyboardOut.ARROWS.values())

@@ -30,7 +30,7 @@ GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
 
 DEFAULTS = {
     "game": "retro", "smooth": {"retro": False, "meitetsu": True, "jreast": True, "kyoto": True},
-    "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
+    "kyoto": {"brake": "stick"}, "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -386,6 +386,13 @@ class Home(QWidget):
         self.key_box = self.form(rows, self.changed)
         right.addWidget(self.key_box)
 
+        self.kyoto_brake = QComboBox()
+        self.kyoto_brake.addItem(T("rechter Stick"), "stick")
+        self.kyoto_brake.addItem(T("Knöpfe A, B, X"), "buttons")
+        self.kyoto_box = self.form([(T("Bremse im Spiel über"), self.kyoto_brake,
+                                     cfg["kyoto"]["brake"])], self.changed)
+        right.addWidget(self.kyoto_box)
+
         jr = cfg["jreast"]
         self.jr_levers, self.jr_brakes, self.jr_layout = QComboBox(), QComboBox(), QComboBox()
         self.jr_levers.addItem(T("ein Hebel (z. B. E233)"), 1)
@@ -488,6 +495,7 @@ class Home(QWidget):
         self.key_box.setVisible(mode == "tastatur")
         self.xbox_box.setVisible(mode == "xbox")
         self.jr_box.setVisible(mode == "jreast")
+        self.kyoto_box.setVisible(mode == "kyoto")
         self.copy.setVisible(mode == "zuiki")
         self.bottom.setVisible(mode in ("xbox", "tastatur"))
         self.info.setText({
@@ -512,6 +520,7 @@ class Home(QWidget):
         self.engine.smooth = self.win.cfg["smooth"][game] = self.smooth.isChecked()
         self.win.cfg.update(game=game, bottom=-9 if self.bottom.isChecked() else -8,
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
+                            kyoto={"brake": self.kyoto_brake.currentData()},
                             jreast={"levers": self.jr_levers.currentData(),
                                     "brakes": self.jr_brakes.currentData(),
                                     "layout": self.jr_layout.currentData()},
@@ -569,7 +578,7 @@ class Home(QWidget):
         self.setup.setEnabled(not mode)
         access = backend.has_access(self.mode())
         self.perm.setVisible(not access)
-        for w in (*self.radios.values(), self.key_box, self.jr_box, self.bottom):
+        for w in (*self.radios.values(), self.key_box, self.jr_box, self.kyoto_box, self.bottom):
             w.setEnabled(not mode)
         name = "stop" if mode else "main"
         if self.toggle.objectName() != name:

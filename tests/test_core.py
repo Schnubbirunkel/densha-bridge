@@ -1,3 +1,4 @@
+import math
 from itertools import combinations, permutations, product
 
 import pytest
@@ -378,65 +379,86 @@ def test_jreast_syncs_after_select():
 
 
 class Kyoto:
-    """Das Spiel laut seiner Steuerungsanzeige (TYPE-A). Unter 0 beginnt die elektrische Bremse."""
-    def __init__(self, brake, power):
-        self.brake, self.power, self.now = brake, power, 0.0
+    """Das Spiel laut seiner Steuerungsanzeige (TYPE-A). Die Sticks zaehlen nach ihrem Winkel,
+    losgelassen bleibt die Stufe stehen (Keep) oder geht auf 0. Aus der Notbremse fuehrt nur X."""
+    def __init__(self, brake, power, keep):
+        self.brake, self.power, self.keep, self.now = brake, power, keep, 0.0
         self.sent, self.seen, self.down = [], [], set()
 
     def set(self, name, down):
         (self.down.add if down else self.down.discard)(name)
-        if not down:
-            return
-        self.sent.append(name)
-        if name in "ABX":
-            self.brake = {"A": max(0, self.brake - 1), "B": min(8, self.brake + 1), "X": 0}[name]
-        elif name.startswith("DP_"):
-            self.power = {"DP_DOWN": min(4, self.power + 1), "DP_RIGHT": max(-5, self.power - 1),
-                          "DP_UP": 0}[name]
+        if down:
+            self.sent.append(name)
+            if self.brake != 8 or name == "X":
+                self.brake = {"A": max(0, self.brake - 1), "B": min(8, self.brake + 1),
+                              "X": 0}.get(name, self.brake)
+            self.seen.append((self.brake, self.power))
+
+    def stick(self, side, x, y):
+        self.sent.append(side)
+        if not (x or y):
+            n = None if self.keep else 0
+        else:
+            angle = math.degrees(math.atan2(y, x))
+            if side == "L":         # 45 = 0, dann im Uhrzeigersinn je 40 Grad eine Stufe
+                assert -115 < angle < 50, angle
+                n = 0 if angle > 45 else math.ceil((45 - angle) / 40)
+            else:                   # 178 = geloest, dann gegen den Uhrzeigersinn je 22,3 Grad
+                angle = (angle - 100) % 360 + 100
+                assert 150 < angle < 390, angle
+                n = max(0, min(8, math.ceil((angle - 178) / 22.3)))
+        if n is not None:
+            setattr(self, "power" if side == "L" else "brake", n)
         self.seen.append((self.brake, self.power))
 
     def dpad(self, axis, value):
-        pass
+        self.sent.append(axis)
 
     def run(self, out):
-        for _ in range(600):
+        for _ in range(400):
             out.tick(self.now)
             self.now += 0.005
 
 
-def test_kyoto_every_change_from_every_start():
+@pytest.mark.parametrize("keep", [True, False])
+@pytest.mark.parametrize("brake", ["stick", "buttons"])
+def test_kyoto_every_change_from_every_start(keep, brake):
     shown = lambda b, p: ({9: 8, 8: 7}.get(b, b), min(p, 4))
     lever = [(b, 0) for b in range(10)] + [(0, p) for p in range(1, 6)] + [(3, 2), (9, 5)]
-    for real in ((0, 0), (7, 0), (8, 0), (4, 3), (0, -5)):
+    for real in ((0, 0), (7, 0), (8, 0), (4, 3)):
         for first in lever:
             for second in lever:
-                game = Kyoto(*real)
-                out = KyotoOut(game)
+                game = Kyoto(*real, keep)
+                out = KyotoOut(game, brake)
                 game.run(out)
                 assert not game.sent            # ohne Hebelzug passiert nichts
                 for n in (first, second):
-                    before = len(game.seen)
                     out.notch(n, game.now)
                     game.run(out)
-                    if n[0] == 9:               # Notbremse zuerst, sie bleibt gedrueckt
-                        assert game.brake == 8 and "B" in game.down
-                    else:
-                        assert (game.brake, game.power) == shown(*n), (real, first, second)
-                if first[0] != 9:               # abgeglichen: nie elektrisch bremsen
-                    assert all(p >= 0 for _, p in game.seen[before:])
+                    assert (game.brake, game.power) == shown(*n), (real, first, second)
 
 
-def test_kyoto_emergency_never_releases_the_brake():
-    game = Kyoto(5, 0)
+def test_kyoto_brake_stick_moves_without_detours():
+    game = Kyoto(0, 0, True)
     out = KyotoOut(game)
+    for lever, path in ((5, [0, 1, 2, 3, 4, 5]), (9, [6, 7, 8]), (6, [7, 6])):
+        game.seen.clear()
+        out.notch((lever, 0), game.now)
+        game.run(out)
+        assert list(dict.fromkeys(b for b, _ in game.seen)) == path
+
+
+def test_kyoto_buttons_emergency_never_releases_the_brake():
+    game = Kyoto(5, 0, True)
+    out = KyotoOut(game, "buttons")
     out.notch((9, 0), 0)
     game.run(out)
-    assert min(b for b, _ in game.seen) > 5 and game.brake == 8
+    assert min(b for b, _ in game.seen) >= 5 and game.brake == 8 and "B" in game.down
 
 
 def test_kyoto_menu_buttons_send_nothing_else_and_next_move_syncs():
-    game, idle = Kyoto(0, 0), dict.fromkeys(BUTTONS, False)
-    out = KyotoOut(game)
+    game, idle = Kyoto(0, 0, True), dict.fromkeys(BUTTONS, False)
+    out = KyotoOut(game, "buttons")
     layer = ButtonLayer(out)
     layer.notch((3, 0), 0)
     game.run(out)

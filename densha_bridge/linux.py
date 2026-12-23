@@ -117,7 +117,6 @@ class XboxPad(UinputPad):
     AXES = {"LS_UP": (e.ABS_Y, -32768), "LS_DOWN": (e.ABS_Y, 32767),
             "RS_UP": (e.ABS_RY, -32768), "RS_DOWN": (e.ABS_RY, 32767),
             "DP_UP": (e.ABS_HAT0Y, -1), "DP_DOWN": (e.ABS_HAT0Y, 1),
-            "DP_LEFT": (e.ABS_HAT0X, -1), "DP_RIGHT": (e.ABS_HAT0X, 1),
             "LT": (e.ABS_Z, 255), "RT": (e.ABS_RZ, 255)}
 
     def __init__(self):
@@ -139,6 +138,12 @@ class XboxPad(UinputPad):
 
     def dpad(self, axis, value):
         self.write(e.EV_ABS, e.ABS_HAT0X if axis == "x" else e.ABS_HAT0Y, value)
+
+    def stick(self, side, x, y):
+        """x und y von -1 bis 1, y nach oben"""
+        code_x, code_y = (e.ABS_X, e.ABS_Y) if side == "L" else (e.ABS_RX, e.ABS_RY)
+        self.ui.write(e.EV_ABS, code_x, round(x * 32767))
+        self.write(e.EV_ABS, code_y, round(-y * 32767))
 
 
 class KeyPad(UinputPad):
