@@ -1,4 +1,4 @@
-from itertools import permutations, product
+from itertools import combinations, permutations, product
 
 from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, KeyboardOut,
                                 MeitetsuOut, XboxOut, analyse_brake, analyse_power)
@@ -92,7 +92,7 @@ def test_triangle_alone_between_notches_is_not_p5():
     for smooth, kind in product((False, True), ("buttons", "idle", "left")):
         for a, b in ((1, 2), (2, 1), (1, 0), (3, 4), (3, 2), (1, 3)):
             way = [(POWER_BITS[n], 0.3) for n in range(a + 1)]
-            seen = play_power(way + [(tri, 0.3), (POWER_BITS[b], 0.6)], smooth, kind)
+            seen = play_power(way + [(tri, 0.1 if a == 3 else 0.35), (POWER_BITS[b], 0.6)], smooth, kind)
             assert [n for n, _ in seen] == [*range(a + 1), b], (smooth, kind, a, b)
 
 
@@ -104,8 +104,21 @@ def test_real_p5_stays_quick():
     assert n == 5 and when - start < 0.05
 
 
-def test_p5_is_accepted_even_without_p4():
-    assert play_power([(POWER_BITS[0], 0.3), (POWER_BITS[5], 1.5)])[-1][0] == 5
+def test_quick_moves_to_p5_never_hang():
+    """Schnelle Zuege, bei denen der Adapter einzelne Rasten gar nicht meldet."""
+    for start, speed in product(range(5), (0.008, 0.016, 0.05, 0.1)):
+        between = range(start + 1, 5)
+        for size in range(len(between) + 1):
+            for seen in combinations(between, size):
+                way = [(POWER_BITS[n], 0.3) for n in range(start + 1)]
+                way += [(POWER_BITS[n], speed) for n in seen]
+                begin = sum(t for _, t in way)
+                n, when = play_power(way + [(POWER_BITS[5], 0.6)])[-1]
+                last = start            # so weit ist der Weg Raste fuer Raste belegt
+                for k in seen:
+                    last = k if k == last + 1 else last
+                limit = 0.05 if last == 4 else 0.14 if last == 3 else 0.42
+                assert n == 5 and when - begin <= limit, (start, seen, speed)
 
 
 class Game:

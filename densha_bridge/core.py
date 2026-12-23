@@ -98,7 +98,8 @@ class Decoder:
     SETTLE = 0.03        # so lange muss eine Stufe anliegen
     SETTLE_POWER = 0.12  # Fahrstufe, die auch nur ein Zwischenbild beim Umschalten sein kann
     SETTLE_EB = 0.20     # Adapter melden kurz faelschlich Notbremse, im Spiel waere das das Ende
-    SETTLE_JUMP = 1.0    # P5, ohne dass der Hebel vorher bei P4 war
+    SETTLE_P3_P5 = 0.12  # P5 direkt nach P3: P4 war zu kurz fuer den Adapter, oder P5 ist falsch
+    SETTLE_JUMP = 0.4    # P5 von weiter unten, fast immer falsch
     SETTLE_GUESS = 0.25  # "nichts gedrueckt" weit weg von Neutral
 
     def __init__(self, cal):
@@ -136,8 +137,9 @@ class Decoder:
             self.near = n       # auch wenn die Stufe zum Uebernehmen zu kurz da war
         elif n == 5 and self.power not in (None, 4):
             # P5 ist Dreieck allein. Das bleibt auch neben P1 und P3 uebrig, wenn zwischen zwei
-            # Rasten der andere Kontakt schon offen ist (gemessen: bis 0,3 s).
-            return n, self.SETTLE_JUMP
+            # Rasten der andere Kontakt schon offen ist (im Video: nach P1 bis 0,3 s, nach P3
+            # hoechstens 0,1 s). Beim zuegigen Schalten fehlt P4 aber auch manchmal wirklich.
+            return n, self.SETTLE_P3_P5 if self.near == 3 else self.SETTLE_JUMP
         return n, self.SETTLE
 
     def _lines(self, n):
