@@ -2,6 +2,7 @@
 import os
 import sys
 import time
+import traceback
 
 import pytest
 
@@ -12,7 +13,7 @@ import evdev
 from evdev import ecodes as e
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
-from densha_bridge import gui, linux, util
+from densha_bridge import engine, gui, linux, util
 from densha_bridge.core import BRAKE_BITS, BUTTONS, POWER_BITS
 
 FIRST = e.BTN_JOYSTICK
@@ -48,9 +49,12 @@ def rig(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "CONFIG", tmp_path / "densha-bridge.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
 
-    def fail(_, title, text):
-        raise AssertionError(text)
-    monkeypatch.setattr(QMessageBox, "warning", fail)
+    # Eine Ausnahme in einem Qt-Slot beendet den Prozess, deshalb sammeln und in until() pruefen
+    problems = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _, title, text: problems.append(text))
+    monkeypatch.setattr(sys, "excepthook",
+                        lambda *exc: problems.append("".join(traceback.format_exception(*exc))))
+    monkeypatch.setattr(engine, "LOG", tmp_path / "error.log")
     app = QApplication.instance() or QApplication(sys.argv)
     adapter = Adapter()
     time.sleep(1)
@@ -61,6 +65,8 @@ def rig(tmp_path, monkeypatch):
         end = time.monotonic() + timeout
         while not what():
             assert win.engine.is_alive(), "engine thread died"
+            assert not problems, "\n".join(problems) + (
+                engine.LOG.read_text() if engine.LOG.exists() else "")
             assert time.monotonic() < end, win.wizard.status.text() + win.home.status.text()
             app.processEvents()
             time.sleep(0.01)
