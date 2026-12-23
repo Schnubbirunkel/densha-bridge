@@ -38,6 +38,8 @@ In menus, hold SELECT and press A (up), B (down) or C (right).
 
 The profile needs no launch option and no choice of mode. The game sees an Xbox controller; on Windows this needs ViGEmBus. Every notch becomes presses of A (towards power) or Y (towards brake), neutral is X. The first lever move of a run syncs the notches. The game has 7 brake notches, so B8 acts like B7. C is the horn. A (confirm) and B (back) are for menus only: during a run they change the notch. Don't move the levers in menus, or hold SELECT while you do.
 
+If the power notch jumps back and forth while you move the lever, tick **Smooth the power lever**. The setting is saved per game profile.
+
 ## Status
 
 The MEITETSU profile is confirmed in the game on Linux.

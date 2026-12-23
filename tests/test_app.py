@@ -61,8 +61,15 @@ def test_each_game_has_its_own_profile(window, monkeypatch):
     assert saved["game"] == "meitetsu" and saved["mode"] == gui.backend.DEFAULT_MODE
     win.rebuild()                               # wie nach einem Neustart
     assert win.home.mode() == "meitetsu"
+    assert win.home.smooth.isChecked() and win.engine.smooth
     win.home.games.setCurrentIndex(0)
     assert win.home.mode() == gui.backend.DEFAULT_MODE
+    assert not win.home.smooth.isChecked() and not win.engine.smooth
+    win.home.smooth.setChecked(True)            # Haken gilt sofort und nur fuer dieses Profil
+    assert win.engine.smooth
+    win.home.games.setCurrentIndex(1)
+    win.home.smooth.setChecked(False)
+    assert json.loads(path.read_text())["smooth"] == {"retro": True, "meitetsu": False}
 
 
 def test_update_bar(window):

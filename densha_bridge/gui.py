@@ -27,7 +27,7 @@ GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
          "meitetsu": ("Japanese Rail Sim: MEITETSU Line", 2281540)}
 
 DEFAULTS = {
-    "game": "retro", "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
+    "game": "retro", "smooth": {"retro": False, "meitetsu": True}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -387,6 +387,12 @@ class Home(QWidget):
         self.bottom.setChecked(cfg["bottom"] == -9)
         self.bottom.toggled.connect(self.changed)
         right.addWidget(self.bottom)
+        self.smooth = QCheckBox(T("Fahrhebel glätten"))
+        self.smooth.setToolTip(T("Hilft, wenn die Fahrstufe beim Bewegen kurz hin und her springt. "
+                                 "Dafür kommt sie bis zu eine Zehntelsekunde später an."))
+        self.smooth.setChecked(cfg["smooth"][cfg["game"]])
+        self.smooth.toggled.connect(self.changed)
+        right.addWidget(self.smooth)
         right.addStretch()
         self.perm = button(T("Zugriff einmalig freischalten"), win.fix_permission)
         right.addWidget(self.perm)
@@ -479,6 +485,7 @@ class Home(QWidget):
                           "Menüs drücken, während der Fahrt verstellen sie die Stufe.")}[mode])
         if game == "retro":         # die Wahl fuer Retro Rail merken, auch wenn Meitetsu dran ist
             self.win.cfg["mode"] = mode
+        self.engine.smooth = self.win.cfg["smooth"][game] = self.smooth.isChecked()
         self.win.cfg.update(game=game, bottom=-9 if self.bottom.isChecked() else -8,
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
                             keys={k: c.currentData() for k, c in self.combos.items()})
@@ -486,6 +493,9 @@ class Home(QWidget):
 
     def change_game(self, *_):
         self.engine.submit(self.engine.do_stop)     # verbunden waere sonst noch das alte Profil
+        self.smooth.blockSignals(True)
+        self.smooth.setChecked(self.win.cfg["smooth"][self.games.currentData()])
+        self.smooth.blockSignals(False)
         self.changed()
 
     def rebind(self, *_):

@@ -38,6 +38,14 @@ def power_raw(kind, lines):
     return s
 
 
+def test_without_smoothing_the_power_lever_is_quick():
+    d = Decoder({"brake": {str(k): v for k, v in LINES.items()}, "power": power_cal("buttons")})
+    d.smooth = False
+    for t, n in ((0, 0), (0.04, 0), (0.05, 2), (0.09, 2)):
+        d.update(raw(0, n), t)
+    assert d.power == 2
+
+
 def test_worn_power_contacts_do_not_show_false_notches():
     """Zwischen zwei Rasten schalten die drei Kontakte einzeln, in beliebiger Reihenfolge."""
     for kind, a, step in product(("buttons", "idle"), range(6), (-1, 1)):

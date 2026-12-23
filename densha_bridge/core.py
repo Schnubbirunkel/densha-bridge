@@ -102,6 +102,7 @@ class Decoder:
 
     def __init__(self, cal):
         self.cal = cal
+        self.smooth = True                  # Zwischenbilder des Fahrhebels abwarten
         self.brake = self.power = None      # gueltige Stufen
         self.seen_power = 0                 # zuletzt eindeutig gesehene Fahrstufe
         self._pend = {"brake": None, "power": None}
@@ -168,7 +169,7 @@ class Decoder:
         b = self._raw_brake(state)
         self._settle("brake", b, self.SETTLE_EB if b == 9 else self.SETTLE, now)
         p, hold = self._raw_power(state)
-        if self._doubtful(p):
+        if self.smooth and self._doubtful(p):
             hold = max(hold, self.SETTLE_POWER)
         self._settle("power", p, hold, now)
 

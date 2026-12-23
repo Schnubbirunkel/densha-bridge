@@ -38,6 +38,8 @@ In Menüs SELECT halten und A (hoch), B (runter) oder C (rechts) drücken.
 
 Das Profil braucht keine Startoption und keine Moduswahl. Das Spiel sieht einen Xbox-Controller, unter Windows ist dafür ViGEmBus nötig. Jede Raste wird zu Drücken auf A (Richtung Fahren) oder Y (Richtung Bremse), Neutral ist X. Der erste Hebelzug einer Fahrt gleicht die Stufen ab. Das Spiel hat 7 Bremsstufen, B8 wirkt deshalb wie B7. C ist die Hupe. A (Bestätigen) und B (Zurück) sind nur für Menüs: Während der Fahrt verstellen sie die Stufe. In Menüs die Hebel nicht bewegen, oder dabei SELECT halten.
 
+Springt die Fahrstufe beim Bewegen des Hebels hin und her, hilft der Haken **Fahrhebel glätten**. Er wird pro Spielprofil gespeichert.
+
 ## Stand
 
 Das MEITETSU-Profil ist unter Linux im Spiel bestätigt.

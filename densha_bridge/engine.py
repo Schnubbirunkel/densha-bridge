@@ -30,6 +30,7 @@ class Engine(threading.Thread):
         self.device = cfg.get("device")
         self.cal = cfg.get("calibration")
         self.src = self.dec = self.out = self.layer = None
+        self.smooth = True         # Fahrhebel glaetten, setzt die Oberflaeche jederzeit
         self.raw = {}              # aktueller Rohzustand (nur Werte ungleich 0)
         self.raw_since = 0.0
         self.pressed = {}
@@ -155,6 +156,8 @@ class Engine(threading.Thread):
 
     def _cycle(self):
         busy = False
+        if self.dec:
+            self.dec.smooth = self.smooth
         if self.out:
             busy = self.out.tick(time.monotonic())
             busy = self.layer.tick(time.monotonic()) or busy
