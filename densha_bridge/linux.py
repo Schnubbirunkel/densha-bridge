@@ -139,12 +139,6 @@ class XboxPad(UinputPad):
     def dpad(self, axis, value):
         self.write(e.EV_ABS, e.ABS_HAT0X if axis == "x" else e.ABS_HAT0Y, value)
 
-    def stick(self, side, x, y):
-        """x und y von -1 bis 1, y nach oben"""
-        code_x, code_y = (e.ABS_X, e.ABS_Y) if side == "L" else (e.ABS_RX, e.ABS_RY)
-        self.ui.write(e.EV_ABS, code_x, round(x * 32767))
-        self.write(e.EV_ABS, code_y, round(-y * 32767))
-
 
 class KeyPad(UinputPad):
     def __init__(self, names):

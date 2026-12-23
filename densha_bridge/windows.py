@@ -155,8 +155,7 @@ SCAN |= {c: 0x1E + i for i, c in enumerate("ASDFGHJKL")}
 SCAN |= {c: 0x2C + i for i, c in enumerate("ZXCVBNM")}
 SCAN |= {c: 0x02 + i for i, c in enumerate("1234567890")}
 SCAN |= {"ESC": 0x01, "BACKSPACE": 0x0E, "TAB": 0x0F, "ENTER": 0x1C, "LEFTCTRL": 0x1D,
-         "LEFTSHIFT": 0x2A, "SPACE": 0x39, "BACKSLASH": 0x2B, "COMMA": 0x33, "DOT": 0x34,
-         "SLASH": 0x35}
+         "LEFTSHIFT": 0x2A, "SPACE": 0x39}
 EXTENDED = {"UP": 0x48, "LEFT": 0x4B, "RIGHT": 0x4D, "DOWN": 0x50}
 
 
@@ -246,12 +245,6 @@ class XboxPad:
         for v, name in ((-1, "DP_LEFT"), (1, "DP_RIGHT")) if axis == "x" else \
                 ((-1, "DP_UP"), (1, "DP_DOWN")):
             self.set(name, value == v)
-
-    def stick(self, side, x, y):
-        """x und y von -1 bis 1, y nach oben"""
-        setattr(self.report, f"sThumb{side}X", round(x * 32767))
-        setattr(self.report, f"sThumb{side}Y", round(y * 32767))
-        self.dll.vigem_target_x360_update(self.client, self.target, self.report)
 
     def close(self):
         self.dll.vigem_target_remove(self.client, self.target)

@@ -58,11 +58,10 @@ for lang in ("de", "en"):
         win.home.poll()
         app.processEvents()
         win.grab().save(str(shots / f"{lang}_{i + 1}_{mode}.png"))
-    for i, game in enumerate(("meitetsu", "jreast", "kyoto"), 5):
-        win.home.games.setCurrentIndex(win.home.games.findData(game))
-        win.home.poll()
-        app.processEvents()
-        win.grab().save(str(shots / f"{lang}_{i}_{game}.png"))
+    win.home.games.setCurrentIndex(win.home.games.findData("meitetsu"))
+    win.home.poll()
+    app.processEvents()
+    win.grab().save(str(shots / f"{lang}_5_meitetsu.png"))
     win.home.games.setCurrentIndex(0)
     win.setCurrentWidget(win.wizard)
     win.wizard.snaps = {("brake", 2): {}}

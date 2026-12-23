@@ -4,8 +4,8 @@ import time
 import traceback
 from collections import deque
 
-from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, JrEastOut, KeyboardOut,
-                   KyotoOut, KyotoStickOut, MeitetsuOut, StepOut, XboxOut)
+from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, KeyboardOut, MeitetsuOut,
+                   StepOut, XboxOut)
 from .i18n import T
 from .util import CONFIG, VERSION, WINDOWS
 
@@ -76,18 +76,13 @@ class Engine(threading.Thread):
         except BridgeError as err:
             self.error = str(err)
             return
-        self._last = self._levers()
+        self._last = self.dec.notch
         self.layer = ButtonLayer(self.out)
         try:
             self.src.grab()
         except OSError:
             pass
         self.mode = mode
-
-    def _levers(self):
-        if getattr(self.out, "both", False):
-            return self.dec.brake, self.dec.power
-        return self.dec.notch
 
     @staticmethod
     def _make_out(mode, cfg, notch):
@@ -98,12 +93,6 @@ class Engine(threading.Thread):
                            notch)
         if mode == "meitetsu":
             return MeitetsuOut(backend.make_xbox(), notch)
-        if mode == "kyoto":
-            if cfg["kyoto_via"] == "stick":
-                return KyotoStickOut(backend.make_xbox())
-            return KyotoOut(backend.make_keyboard(KyotoOut.names()))
-        if mode == "jreast":
-            return JrEastOut(backend.make_keyboard(JrEastOut.names()), cfg["jreast"])
         names = {n for n in cfg["keys"].values() if n} | set(KeyboardOut.ARROWS.values())
         return KeyboardOut(backend.make_keyboard(names), cfg["keys"], cfg["bottom"], notch)
 
@@ -185,8 +174,8 @@ class Engine(threading.Thread):
             now = time.monotonic()
             self.dec.update(self.src.state, now)
             self.pressed = self.dec.buttons(self.src.state)
-            if self.out and self._levers() != self._last:
-                self._last = self._levers()
+            if self.out and self.dec.notch != self._last:
+                self._last = self.dec.notch
                 self.layer.notch(self._last, now)
 
     def report(self, text):
