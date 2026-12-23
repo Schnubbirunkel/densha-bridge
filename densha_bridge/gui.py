@@ -7,9 +7,8 @@ import sys
 import threading
 import time
 import traceback
-from pathlib import Path
 
-from PyQt6.QtCore import QLocale, QPointF, QRectF, QStandardPaths, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QLocale, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
@@ -428,7 +427,6 @@ class Home(QWidget):
 
         foot = QHBoxLayout()
         foot.addWidget(button(T("Hilfe"), win.help))
-        foot.addWidget(button(T("Messwerte speichern"), win.save_recording))
         foot.addStretch()
         version = QLabel(f"Version {VERSION}")
         version.setObjectName("muted")
@@ -677,6 +675,8 @@ class Window(QStackedWidget):
 
     def do_update(self):
         if self.installed:
+            if self.engine.mode and not self.confirm_restart():
+                return
             self.close()
             updater.restart(self.installed)
             return
@@ -695,6 +695,20 @@ class Window(QStackedWidget):
                 result = err
             self.update_done.emit(result)
         threading.Thread(target=run, daemon=True).start()
+
+    def confirm_restart(self):
+        """Beim Neustart verschwindet der nachgebildete Controller. MEITETSU erkennt im laufenden
+        Spiel danach keinen neuen."""
+        box = QMessageBox(QMessageBox.Icon.Warning, "Densha Bridge", T(
+            "Läuft gerade ein Spiel? Dann erst speichern und beenden.\n\nBeim Neustart wird der "
+            "Controller kurz getrennt, und das laufende Spiel erkennt ihn danach eventuell nicht "
+            "mehr."), parent=self)
+        go = box.addButton(T("Jetzt neu starten"), QMessageBox.ButtonRole.AcceptRole)
+        later = box.addButton(T("Später"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(later)
+        box.setEscapeButton(later)
+        box.exec()
+        return box.clickedButton() is go
 
     def on_update_done(self, result):
         self.busy = False
@@ -769,20 +783,6 @@ class Window(QStackedWidget):
                       "ViGEmBus. Der Tastatur-Modus braucht nichts. Fragt das Spiel nach der "
                       "Einrichtung eines Controllers, brich das ab: Es sieht dann den Adapter selbst.")
         QMessageBox.information(self, T("Hilfe"), text)
-
-    def save_recording(self):
-        folder = Path(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DownloadLocation) or Path.home())
-        path = folder / time.strftime("densha-messwerte-%Y%m%d-%H%M%S.json")
-        data = {"game": self.cfg["game"], **self.engine.recording()}
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data), encoding="utf-8")
-        except OSError as err:
-            QMessageBox.warning(self, "Densha Bridge", str(err))
-            return
-        QMessageBox.information(self, "Densha Bridge", T(
-            "Die letzten Hebelbewegungen sind gespeichert:") + f"\n{path}")
 
     def closeEvent(self, event):
         self.timer.stop()

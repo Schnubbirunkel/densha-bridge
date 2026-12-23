@@ -72,17 +72,35 @@ def test_each_game_has_its_own_profile(window, monkeypatch):
     assert json.loads(path.read_text())["smooth"] == {"retro": True, "meitetsu": False}
 
 
-def test_recording_is_saved(window, monkeypatch, tmp_path):
+def test_restart_after_update_warns_only_while_connected(window, monkeypatch):
     win, app, _ = window
-    shown = []
-    monkeypatch.setattr(gui.QStandardPaths, "writableLocation", lambda *a: str(tmp_path / "dl"))
-    monkeypatch.setattr(gui.QMessageBox, "information", lambda *a: shown.append(a[2]))
-    win.engine.note("raw", {"K1": 1})
-    win.save_recording()
-    file, = (tmp_path / "dl").iterdir()
-    data = json.loads(file.read_text())
-    assert data["events"][-1][1:] == ["raw", {"K1": 1}] and data["game"] == "retro"
-    assert data["calibration"] and str(file) in shown[0]
+    calls, texts = [], []
+    monkeypatch.setattr(updater, "restart", calls.append)
+    win.installed = "file"
+
+    def answer(name):
+        def click():
+            box = app.activeModalWidget()
+            texts.append(box.text())
+            next(b for b in box.buttons() if b.text() == name).click()
+        gui.QTimer.singleShot(0, click)
+    win.engine.mode = "meitetsu"
+    answer("Später")
+    win.do_update()
+    assert not calls and win.isVisible() and "speichern" in texts[0]
+    answer("Jetzt neu starten")
+    win.do_update()
+    assert calls == ["file"] and len(texts) == 2
+
+
+def test_restart_without_connection_does_not_ask(window, monkeypatch):
+    win, _, _ = window
+    calls = []
+    monkeypatch.setattr(updater, "restart", calls.append)
+    monkeypatch.setattr(win, "confirm_restart", lambda: 1 / 0)
+    win.installed = "file"
+    win.do_update()
+    assert calls == ["file"]
 
 
 def test_update_bar(window):
@@ -109,7 +127,7 @@ def test_install_replaces_file_and_checks_hash(tmp_path):
 
 def test_every_button_can_be_clicked(window, monkeypatch):
     """Eine Ausnahme in einem Knopf beendet sonst das ganze Programm."""
-    win, app, path = window
+    win, app, _ = window
     errors, shown = [], []
     monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     for name in ("information", "warning"):
@@ -118,7 +136,6 @@ def test_every_button_can_be_clicked(window, monkeypatch):
     monkeypatch.setattr(gui.subprocess, "Popen", lambda *a, **k: shown.append(a[0]))
     monkeypatch.setattr(gui.os, "startfile", shown.append, raising=False)
     monkeypatch.setattr(updater, "check", lambda: None)
-    monkeypatch.setattr(gui.QStandardPaths, "writableLocation", lambda *a: str(path.parent))
     for lang in ("de", "en"):
         win.change_lang(lang)
         app.processEvents()
