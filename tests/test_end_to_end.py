@@ -104,7 +104,7 @@ def test_setup_then_play(rig):
             assert wiz.pos == pos + 1
 
     win.home.radios["xbox"].setChecked(True)
-    until(lambda: win.home.toggle.isEnabled() and win.engine.dec.notch == 0)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == 0)
     win.home.toggle.click()
     until(lambda: win.engine.mode == "xbox")
     time.sleep(0.5)
@@ -143,7 +143,7 @@ def test_setup_then_play(rig):
     until(lambda: win.engine.mode is None)
     adapter.set(3, 0)
     win.home.radios["zuiki"].setChecked(True)
-    until(lambda: win.home.toggle.isEnabled() and win.engine.dec.notch == -3)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == -3)
     win.home.toggle.click()
 
     def mascon():
@@ -153,4 +153,4 @@ def test_setup_then_play(rig):
     dev = mascon()
     until(lambda: dev.absinfo(e.ABS_Y).value == linux.ZUIKI_Y[-3])
     adapter.set(0, 5, "A")
-    until(lambda: dev.absinfo(e.ABS_Y).value == 0xFF and 304 in dev.active_keys())
+    until(lambda: dev.absinfo(e.ABS_Y).value == 0xFF and 306 in dev.active_keys())

@@ -53,10 +53,10 @@ def test_zuiki_is_a_hid_device_with_hidraw_node():
         out.dpad("y", 1)
         with open(node, "rb", buffering=0) as f:
             out.tick(time.monotonic() + 1)      # hidraw liefert nur, was nach dem Oeffnen kommt
-            assert f.read(8) == bytes([1, 0, 4, 0x80, 0xFF, 0x80, 0x80, 0])
+            assert f.read(8) == bytes([4, 0, 4, 0x80, 0xFF, 0x80, 0x80, 0])
         pads = [evdev.InputDevice(p) for p in evdev.list_devices()]
         pad = next(p for p in pads if p.info.vendor == 0x0F0D)
-        assert pad.absinfo(e.ABS_Y).value == 0xFF and 304 in pad.active_keys()
+        assert pad.absinfo(e.ABS_Y).value == 0xFF and 306 in pad.active_keys()
         assert not any(d.ident[0] == 0x0F0D for d in linux.gamepads())
     finally:
         out.close()

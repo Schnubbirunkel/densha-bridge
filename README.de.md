@@ -28,13 +28,13 @@ Neue Versionen meldet das Programm selbst und spielt sie mit einem Klick ein.
 |---|---|---|
 | Xbox-Controller | Linux, Windows | Sendet einzelne Schritte hoch oder runter. Womit, lässt sich im laufenden Spiel umstellen. Windows braucht den kostenlosen Treiber [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest). |
 | Tastatur | Linux, Windows | Genauso, mit Tasten. Braucht keinen Treiber. |
-| ZUIKI-Mascon | Linux | Jede Raste hat ihren eigenen Wert, es kann nichts verrutschen. Braucht die Startoption `PROTON_ENABLE_HIDRAW=0x0F0D/0x00C1 %command%`. |
+| ZUIKI-Mascon (empfohlen) | Linux | Jede Raste hat ihren eigenen Wert, es kann nichts verrutschen. Braucht die Startoption `PROTON_ENABLE_HIDRAW=0x0F0D/0x00C1 %command%`. |
 
 In Menüs SELECT halten und A (hoch), B (runter) oder C (rechts) drücken.
 
 ## Stand
 
-Unter Linux funktionieren das Auslesen des Controllers und die Menüs im Xbox-Modus. Die Hebel im Spiel, der ZUIKI-Modus und die Windows-Version sind noch nicht mit echter Hardware bestätigt. Unter Windows sieht das Spiel zusätzlich den Adapter selbst. Fragt es nach der Einrichtung eines Controllers, brich das ab. Adapter, die links und rechts nicht gleichzeitig melden können, bringen eventuell einzelne Fahrstufen durcheinander.
+Unter Linux sind ZUIKI- und Xbox-Modus im Spiel bestätigt, der ZUIKI-Modus ist die bessere Wahl. Die Windows-Version ist noch nicht mit echter Hardware getestet. Unter Windows sieht das Spiel zusätzlich den Adapter selbst. Fragt es nach der Einrichtung eines Controllers, brich das ab. Adapter, die links und rechts nicht gleichzeitig melden können, bringen eventuell einzelne Fahrstufen durcheinander.
 
 ## Entwicklung
 

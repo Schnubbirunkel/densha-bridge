@@ -13,7 +13,7 @@ from .i18n import T
 from .util import clean_env
 
 MODES = ("zuiki", "xbox", "tastatur")
-DEFAULT_MODE = "xbox"
+DEFAULT_MODE = "zuiki"
 OWN_PHYS = "densha-bridge"
 
 
@@ -158,7 +158,7 @@ class ZuikiOut:
     Jede Raste hat ihren eigenen Achsenwert, es kann also nichts auseinanderlaufen."""
     VID, PID = 0x0F0D, 0x00C1
     NAME = "One Handle MasCon for Nintendo Switch"
-    BITS = {"A": 0, "B": 1, "C": 2, "SELECT": 8, "START": 9}
+    BITS = {"A": 2, "B": 1, "C": 0, "SELECT": 8, "START": 9}    # A bestaetigt, wie beim Xbox-Pad
     HATS = {(0, -1): 0, (1, -1): 1, (1, 0): 2, (1, 1): 3, (0, 1): 4, (-1, 1): 5, (-1, 0): 6,
             (-1, -1): 7, (0, 0): 8}
     INTERVAL = 0.02     # wie das Original staendig senden, sonst fehlt dem Spiel der Startwert

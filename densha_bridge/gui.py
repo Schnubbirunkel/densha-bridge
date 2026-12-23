@@ -331,7 +331,7 @@ class Home(QWidget):
 
         right = QVBoxLayout()
         right.addWidget(label(T("Als was soll das Spiel ihn sehen?")))
-        names = {"zuiki": T("ZUIKI-Mascon (braucht eine Startoption in Steam)"),
+        names = {"zuiki": T("ZUIKI-Mascon (empfohlen)"),
                  "xbox": T("Xbox-Controller"), "tastatur": T("Tastatur")}
         self.radios = {}
         for mode in backend.MODES:
