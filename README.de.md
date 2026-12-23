@@ -40,7 +40,7 @@ Das Profil braucht keine Startoption und keine Moduswahl. Das Spiel sieht einen 
 
 ## Stand
 
-Das MEITETSU-Profil folgt der Steuerungsanzeige des Spiels und ist bisher nur simuliert getestet.
+Das MEITETSU-Profil ist unter Linux im Spiel bestätigt.
 
 
 Unter Linux sind ZUIKI- und Xbox-Modus im Spiel bestätigt, der ZUIKI-Modus ist die bessere Wahl. Die Windows-Version ist noch nicht mit echter Hardware getestet. Unter Windows sieht das Spiel zusätzlich den Adapter selbst. Fragt es nach der Einrichtung eines Controllers, brich das ab. Adapter, die links und rechts nicht gleichzeitig melden können, bringen eventuell einzelne Fahrstufen durcheinander.

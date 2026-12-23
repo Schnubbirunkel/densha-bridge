@@ -40,7 +40,7 @@ The profile needs no launch option and no choice of mode. The game sees an Xbox 
 
 ## Status
 
-The MEITETSU profile follows the game's own control screen and has only been tested in simulation so far.
+The MEITETSU profile is confirmed in the game on Linux.
 
 
 ZUIKI mode and Xbox mode are confirmed in the game on Linux; ZUIKI mode is the better choice. The Windows version has not been tested with real hardware yet. On Windows the game also sees the adapter itself; if it asks you to set up a controller, cancel that. Adapters that can't report left and right at the same time may confuse some power notches.
