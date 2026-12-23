@@ -170,9 +170,9 @@ class Engine(threading.Thread):
             self.pressed = self.dec.buttons(self.src.state)
             if self.out and self.dec.notch != self._last:
                 self._last = self.dec.notch
-                self.out.notch(self._last, now)
+                self.layer.notch(self._last, now)
 
-    def _report(self, text):
+    def report(self, text):
         """Unerwarteten Fehler einmal melden und zum Verschicken aufschreiben."""
         if text == self._reported:
             return
@@ -201,7 +201,7 @@ class Engine(threading.Thread):
                                    "neu verbinden.")
                     if not isinstance(self.out, StepOut):  # Zug nicht unter Last weiterfahren lassen
                         try:
-                            self.out.notch(-9, 0)
+                            self.out.notch(-8, 0)     # Notbremse waere Game Over
                             time.sleep(0.3)
                         except OSError:
                             pass
@@ -209,7 +209,7 @@ class Engine(threading.Thread):
                 self._drop()
                 time.sleep(0.2)
             except Exception:       # sonst endet der Thread still und nichts reagiert mehr
-                self._report(traceback.format_exc())
+                self.report(traceback.format_exc())
                 self.do_stop()
                 self._drop()
                 time.sleep(0.5)

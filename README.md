@@ -22,7 +22,7 @@ New versions are announced in the program and installed with one click.
 1. In Steam: Retro Rail: Japan! → Properties → Controller → **Disable Steam Input**.
 2. Click **Set up controller** and follow the steps.
 3. Pick a mode, click **Connect**, then start the game.
-4. At the start of a run, move the brake lever to emergency once.
+4. Before every run, put the brake lever on B8, not on emergency: emergency ends the run. If the notches ever get out of step, hold SELECT, move the levers to the notch the game shows, and let go.
 
 | Mode | System | How it works |
 |---|---|---|

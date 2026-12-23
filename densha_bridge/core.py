@@ -96,7 +96,7 @@ def analyse_power(power_snaps):
 class Decoder:
     """Rohzustand -> entprellte Hebelstufen. Zeit wird uebergeben (testbar)."""
     SETTLE = 0.03        # so lange muss eine Stufe anliegen
-    SETTLE_EB = 0.10     # Adapter melden kurz faelschlich Notbremse
+    SETTLE_EB = 0.20     # Adapter melden kurz faelschlich Notbremse, im Spiel waere das das Ende
     SETTLE_GUESS = 0.25  # "nichts gedrueckt" weit weg von Neutral
 
     def __init__(self, cal):
@@ -167,16 +167,20 @@ class Decoder:
 class StepOut:
     """Relative Ausgabe: das Spiel bekommt Einzelschritte, wir zaehlen mit.
 
-    Der Zaehler wird geeicht, indem wir so oft "runter" senden, dass das Spiel sicher ganz
-    unten steht: beim ersten Hebelzug nach dem Verbinden und bei jeder Notbremsung.
+    Im Spiel beginnt jede Fahrt auf B8. Steht der Bremshebel dann auch auf B8, stimmt der
+    Zaehler von selbst. Die Notbremse taugt nicht zum Abgleich, sie beendet die Fahrt.
+    Danach gleicht P5 aus (ein paar Schritte zu viel schaden dort nicht), und mit
+    pause()/resume() laesst sich der Hebel verstellen, ohne dass das Spiel etwas merkt.
     'pad' muss set(name, down), dpad(axis, value) und close() koennen."""
+    START, TOP, EXTRA = -8, 5, 3
     PRESS, GAP = 0.05, 0.05     # auch bei 30 Bildern/s sicher ein Bild lang sichtbar
     MAP = {}
 
     def __init__(self, pad, up, down, eb, bottom, start=None):
         self.pad, self.up, self.down, self.eb, self.bottom = pad, up, down, eb, bottom
-        self.target = start
-        self.current = None     # None = noch nicht geeicht
+        self.target = self.current = self.START     # gesendet wird erst beim ersten Hebelzug
+        self.lever = start
+        self.paused = False
         self.queue = deque()
         self.held = None
         self.next = 0.0
@@ -188,18 +192,29 @@ class StepOut:
             self.held = None
         self.up, self.down, self.eb = up, down, eb
         self.queue.clear()
-        self.current = None
+        self.target = self.current = self.START     # bisher kam im Spiel nichts an
 
-    def resync(self):
-        self.queue.clear()
-        if self.eb:
-            self.queue.append(self.eb)
-        self.queue.extend([self.down] * 16)
-        self.current = self.bottom
+    def pause(self):
+        self.paused = True
+
+    def resume(self):
+        """Der Hebel steht jetzt auf der Stufe, die das Spiel anzeigt."""
+        self.paused = False
+        if self.lever is not None:
+            self.queue.clear()
+            self.target = self.current = max(self.lever, self.bottom)
 
     def notch(self, n, now):
-        if self.current is None or (n == -9 and self.target != -9):
-            self.resync()
+        self.lever = n
+        if self.paused:
+            return
+        if n == -9 and self.target != -9 and self.eb:
+            self.queue.clear()
+            self.queue.append(self.eb)
+            self.current = self.bottom
+        elif n == self.TOP and self.target != self.TOP:
+            # fehlende Schritte nachholen: der Zaehler tut so, als stuende das Spiel tiefer
+            self.current -= self.EXTRA
         self.target = n
 
     def tick(self, now):
@@ -212,8 +227,6 @@ class StepOut:
             return True
         if self.queue:
             name = self.queue.popleft()
-        elif self.current is None or self.target is None:
-            return False
         else:
             goal = max(self.target, self.bottom)
             if goal == self.current:
@@ -263,7 +276,7 @@ class KeyboardOut(StepOut):
 
 
 class ButtonLayer:
-    """SELECT gehalten + A/B/C = Steuerkreuz hoch/runter/rechts, + START = neu eichen.
+    """SELECT gehalten + A/B/C = Steuerkreuz hoch/runter/rechts, + Hebel = nur abgleichen.
     SELECT allein wird erst beim Loslassen gesendet."""
     PADS = {"A": ("y", -1), "B": ("y", 1), "C": ("x", 1)}
     TAP = 0.05
@@ -272,8 +285,13 @@ class ButtonLayer:
         self.out = out
         self.prev = dict.fromkeys(BUTTONS, False)
         self.combo = False
+        self.moved = False      # Hebel bewegt, waehrend SELECT gehalten wurde
         self.active = {}        # Taste -> was sie ausgeloest hat
         self.release_at = None
+
+    def notch(self, n, now):
+        self.moved = self.prev["SELECT"]
+        self.out.notch(n, now)
 
     def update(self, now_state, now):
         for name in ("SELECT", "A", "B", "C", "START"):
@@ -282,17 +300,20 @@ class ButtonLayer:
                 continue
             if name == "SELECT":
                 if down:
-                    self.combo = False
-                elif not self.combo:
+                    self.combo = self.moved = False
+                    self.out.pause()
+                    continue
+                if self.moved:
+                    self.out.resume()
+                else:
+                    self.out.paused = False
+                if not self.combo and not self.moved:
                     self.out.button("SELECT", True)
                     self.release_at = now + self.TAP
             elif down:
                 if now_state["SELECT"]:
                     self.combo = True
-                    if name == "START":
-                        self.active[name] = "resync"
-                        self.out.resync()
-                    else:
+                    if name in self.PADS:
                         self.active[name] = "pad"
                         self.out.dpad(*self.PADS[name])
                 else:

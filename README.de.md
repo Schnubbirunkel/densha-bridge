@@ -22,7 +22,7 @@ Neue Versionen meldet das Programm selbst und spielt sie mit einem Klick ein.
 1. In Steam: Retro Rail: Japan! → Eigenschaften → Controller → **Steam Input deaktivieren**.
 2. **Controller einrichten** anklicken und den Schritten folgen.
 3. Modus wählen, **Verbinden** anklicken, dann das Spiel starten.
-4. Zu Beginn der Fahrt den Bremshebel einmal auf Notbremse stellen.
+4. Vor jeder Fahrt den Bremshebel auf B8 stellen, nicht auf Notbremse: Die beendet die Fahrt. Verrutschen die Stufen doch einmal, SELECT halten, die Hebel auf die Stufe stellen, die das Spiel anzeigt, und loslassen.
 
 | Modus | System | So funktioniert er |
 |---|---|---|

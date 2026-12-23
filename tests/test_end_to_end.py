@@ -131,7 +131,26 @@ def test_setup_then_play(rig):
     adapter.set(0, 4)
     until(lambda: collect() or win.engine.out.current == 4 and win.engine.out.held is None)
     collect()
-    assert [ev.code for ev in pulls] == [e.ABS_Z] * 16 + [e.ABS_RZ] * 12
+    assert [ev.code for ev in pulls] == [e.ABS_RZ] * 12
     adapter.set(9, 0)
     until(lambda: e.BTN_NORTH in pad.active_keys())
     assert not any(d.ident[0] == 0x045E for d in linux.gamepads())
+
+    # dasselbe als ZUIKI-Mascon
+    if not os.access("/dev/uhid", os.W_OK):
+        return
+    win.home.toggle.click()
+    until(lambda: win.engine.mode is None)
+    adapter.set(3, 0)
+    win.home.radios["zuiki"].setChecked(True)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec.notch == -3)
+    win.home.toggle.click()
+
+    def mascon():
+        found = [d for d in map(evdev.InputDevice, evdev.list_devices()) if d.info.vendor == 0x0F0D]
+        return found and found[0]
+    until(mascon)
+    dev = mascon()
+    until(lambda: dev.absinfo(e.ABS_Y).value == linux.ZUIKI_Y[-3])
+    adapter.set(0, 5, "A")
+    until(lambda: dev.absinfo(e.ABS_Y).value == 0xFF and 304 in dev.active_keys())

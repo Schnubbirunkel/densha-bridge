@@ -64,3 +64,48 @@ def test_install_replaces_file_and_checks_hash(tmp_path):
     seen = []
     assert updater.install(info, seen.append, target) == target.resolve()
     assert target.read_bytes() == source.read_bytes() and seen[-1] == 100
+
+
+def test_every_button_can_be_clicked(window, monkeypatch):
+    """Eine Ausnahme in einem Knopf beendet sonst das ganze Programm."""
+    win, app, _ = window
+    errors, shown = [], []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    for name in ("information", "warning"):
+        monkeypatch.setattr(gui.QMessageBox, name, lambda *a: shown.append(a[2]))
+    monkeypatch.setattr(gui.backend, "fix_permission", lambda: False)
+    monkeypatch.setattr(gui.subprocess, "Popen", lambda *a, **k: shown.append(a[0]))
+    monkeypatch.setattr(gui.os, "startfile", shown.append, raising=False)
+    monkeypatch.setattr(updater, "check", lambda: None)
+    for lang in ("de", "en"):
+        win.change_lang(lang)
+        app.processEvents()
+        win.on_update_found({"version": "9.0.0", "url": "", "sha256": ""}, True)
+        for mode in win.home.radios.values():
+            mode.setChecked(True)
+            for combo in win.home.findChildren(gui.QComboBox):
+                if combo.count() != 2:          # nicht die Sprache
+                    combo.setCurrentIndex(1)
+            for b in win.home.findChildren(gui.QPushButton):
+                b.setEnabled(True)
+                b.click()
+                win.poll()
+                app.processEvents()
+                win.wizard_cancel()
+    if gui.backend.STEAM_OPTION:
+        assert QApplication.clipboard().text() == gui.backend.STEAM_OPTION
+        assert win.home.copy.text() in ("Copied", "Copy launch option")
+    assert not errors and shown
+
+
+def test_crash_in_the_window_is_reported(window, monkeypatch, tmp_path):
+    from densha_bridge import engine
+    win, app, _ = window
+    monkeypatch.setattr(engine, "LOG", tmp_path / "error.log")
+    monkeypatch.setattr(sys, "excepthook", gui.report_crash)
+    shown = []
+    monkeypatch.setattr(gui.QMessageBox, "warning", lambda *a: shown.append(a[2]))
+    gui.QTimer.singleShot(0, lambda: 1 / 0)
+    app.processEvents()
+    win.poll()
+    assert "error.log" in shown[0] and "ZeroDivisionError" in (tmp_path / "error.log").read_text()

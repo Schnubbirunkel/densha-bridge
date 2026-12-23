@@ -202,6 +202,11 @@ class ZuikiOut:
         self.level = n
         self.send()
 
+    def pause(self):
+        pass                    # jede Raste ist eindeutig, es gibt nichts abzugleichen
+
+    resume = pause
+
     def button(self, name, down):
         bit = 1 << self.BITS[name]
         self.keys = self.keys | bit if down else self.keys & ~bit
@@ -210,9 +215,6 @@ class ZuikiOut:
     def dpad(self, axis, value):
         self.hat[axis] = value
         self.send()
-
-    def resync(self):
-        pass
 
     def tick(self, now):
         while True:         # Anfragen des Kernels beantworten, sonst wartet er bis zu 5 s

@@ -47,41 +47,92 @@ def settle(out, t=0.0):
     return t
 
 
-def test_first_lever_move_reaches_the_game():
-    """1.0.0: vorher passierte bis zur ersten Notbremsung gar nichts."""
-    game = Game("LS_UP", "LS_DOWN")
-    out = XboxOut(game, "ls", "", -8, start=-8)
+def record(game):
+    sent, press = [], game.set
+    game.set = lambda name, down: (sent.append(name) if down else None, press(name, down))
+    return sent
+
+
+def test_run_starts_at_b8_without_a_single_brake_step():
+    """Kein Abgleich ueber Notbremse oder Bremsschritte: das kostet im Spiel die Fahrt."""
+    game = Game("RT", "LT")
+    sent = record(game)
+    out = XboxOut(game, "trigger", "X", -8, start=-8)
     settle(out)
-    assert game.notch == -8
+    assert not sent
     out.notch(4, 0)
     t = settle(out)
-    assert game.notch == 4 and not game.held
+    assert game.notch == 4 and set(sent) == {"RT"} and not game.held
     out.notch(-3, t)
     settle(out, t)
-    assert game.notch == -3
+    assert game.notch == -3 and "X" not in sent
 
 
-def test_emergency_recovers_lost_steps():
-    game = Game("LS_UP", "LS_DOWN")
-    out = XboxOut(game, "ls", "", -8, start=0)
+def test_next_run_after_lever_on_b8():
+    game = Game("RT", "LT")
+    out = XboxOut(game, "trigger", "X", -8, start=0)
+    out.notch(2, 0)
+    t = settle(out)
+    out.notch(-8, t)
+    t = settle(out, t)
+    game.notch = -8                     # neue Fahrt
+    out.notch(1, t)
+    settle(out, t)
+    assert game.notch == 1
+
+
+def test_full_power_recovers_lost_steps():
+    game = Game("RT", "LT")
+    out = XboxOut(game, "trigger", "X", -8, start=0)
     out.notch(3, 0)
     t = settle(out)
-    game.notch = -1                     # das Spiel hat Schritte verschluckt
-    out.notch(-9, t)
+    game.notch = 1                      # das Spiel hat Schritte verschluckt
+    out.notch(5, t)
     t = settle(out, t)
-    out.notch(2, t)
+    assert game.notch == 5
+    out.notch(-2, t)
+    settle(out, t)
+    assert game.notch == -2
+
+
+def test_select_and_lever_adjusts_without_touching_the_game():
+    game = Game("RT", "LT")
+    sent = record(game)
+    out = XboxOut(game, "trigger", "X", -8, start=0)
+    layer, idle = ButtonLayer(out), dict.fromkeys(BUTTONS, False)
+    layer.notch(3, 0)
+    t = settle(out)
+    game.notch = 0
+    sent.clear()
+    layer.update({**idle, "SELECT": True}, t)
+    for n in (2, 1, -9, 0):
+        layer.notch(n, t)
+        t = settle(out, t)
+    layer.update(idle, t)
+    layer.tick(t + 1)
+    settle(out, t)
+    assert not sent and game.notch == 0
+    layer.notch(2, t)
     settle(out, t)
     assert game.notch == 2
 
 
+def test_select_alone_still_works():
+    game = Game("RT", "LT")
+    sent = record(game)
+    layer, idle = ButtonLayer(XboxOut(game, "trigger", "X", -8, start=0)), dict.fromkeys(BUTTONS, False)
+    layer.update({**idle, "SELECT": True}, 0)
+    layer.update(idle, 0.1)
+    assert sent == ["BACK"]
+
+
 def test_emergency_button_is_sent_once():
-    game, sent = Game("RT", "LT", 5), []
-    press = game.set
-    game.set = lambda name, down: (sent.append(name) if down else None, press(name, down))
+    game = Game("RT", "LT", 5)
+    sent = record(game)
     out = XboxOut(game, "trigger", "X", -8, start=0)
     out.notch(-9, 0)
     settle(out)
-    assert sent[0] == "X" and sent.count("X") == 1 and game.notch == -8
+    assert sent == ["X"]
 
 
 def test_rebind_while_running():

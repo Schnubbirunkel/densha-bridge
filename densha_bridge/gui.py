@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from PyQt6.QtCore import QLocale, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen
@@ -343,6 +344,8 @@ class Home(QWidget):
 
         self.copy = button(T("Startoption kopieren"), self.copy_option)
         right.addWidget(self.copy)
+        self.copy_reset = QTimer(self, singleShot=True)     # endet mit dem Fenster
+        self.copy_reset.timeout.connect(lambda: self.copy.setText(T("Startoption kopieren")))
 
         self.lever = QComboBox()
         for key, text in (("trigger", "RT / LT"), ("dpad", T("Steuerkreuz hoch/runter")),
@@ -465,7 +468,7 @@ class Home(QWidget):
     def copy_option(self):
         QApplication.clipboard().setText(backend.STEAM_OPTION)
         self.copy.setText(T("Kopiert"))
-        QTimer.singleShot(2000, self.copy, lambda: self.copy.setText(T("Startoption kopieren")))
+        self.copy_reset.start(2000)
 
     def on_toggle(self):
         eng, cfg = self.engine, self.win.cfg
@@ -518,8 +521,8 @@ class Home(QWidget):
             if n is not None:
                 text += " " + T("Stufe:") + " " + notch_name(n)
             if isinstance(out, StepOut):
-                text += "\n" + T("Zu Beginn jeder Fahrt den Bremshebel einmal auf Notbremse "
-                                 "stellen, damit die Stufen stimmen.")
+                text += "\n" + T("Vor jeder Fahrt den Bremshebel auf B8 stellen, damit die Stufen "
+                                 "stimmen. Nicht auf Notbremse.")
         elif not access:
             text, color = T("Linux muss einmal erlauben, dass das Programm einen Controller "
                             "nachbildet."), AMBER
@@ -699,11 +702,13 @@ class Window(QStackedWidget):
         text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Retro Rail: Japan! &gt; Eigenschaften "
                  "&gt; Controller &gt; Steam Input deaktivieren.<br><br>"
                  "<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
-                 "3. Spiel starten<br>4. Zu Beginn der Fahrt den Bremshebel einmal auf Notbremse"
+                 "3. Spiel starten<br>4. Vor jeder Fahrt den Bremshebel auf B8, der Fahrhebel bleibt auf N"
                  "<br>Dieses Fenster dabei offen lassen.<br><br>"
                  "<b>Menüs</b><br>SELECT halten und A = hoch, B = runter, C = rechts. "
                  "Maus und Tastatur gehen auch.<br><br>"
-                 "<b>Stufen im Spiel verrutscht?</b><br>Bremshebel einmal auf Notbremse stellen.")
+                 "<b>Stufen im Spiel verrutscht?</b> (nur Xbox und Tastatur)<br>SELECT "
+                 "gedrückt halten, die Hebel auf die Stufe stellen, die das Spiel anzeigt, und "
+                 "loslassen. Das Spiel bekommt davon nichts mit.")
         if WINDOWS:
             text += T("<br><br><b>Windows</b><br>Der Xbox-Modus braucht den kostenlosen Treiber "
                       "ViGEmBus. Der Tastatur-Modus braucht nichts. Fragt das Spiel nach der "
@@ -716,7 +721,17 @@ class Window(QStackedWidget):
         event.accept()
 
 
+def report_crash(*exc):
+    """Fehler in der Oberflaeche: melden statt abstuerzen (PyQt beendet sonst das Programm)."""
+    text = "".join(traceback.format_exception(*exc))
+    sys.stderr.write(text)
+    for w in QApplication.topLevelWidgets():
+        if isinstance(w, Window):
+            w.engine.report(text)
+
+
 def main():
+    sys.excepthook = report_crash
     app = QApplication(sys.argv)
     app.setApplicationName("Densha Bridge")
     app.setDesktopFileName("densha-bridge")
