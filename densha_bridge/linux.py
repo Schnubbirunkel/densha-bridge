@@ -46,10 +46,10 @@ def gamepads():
 
 def wait_press(pads, timeout):
     """Das Geraet, an dem innerhalb von 'timeout' eine Taste gedrueckt wird, sonst None."""
-    by_dev = {p.dev: p for p in pads}
-    for d in select.select(list(by_dev), [], [], timeout)[0]:
-        if any(ev.type == e.EV_KEY and ev.value == 1 for ev in d.read()):
-            return by_dev[d]
+    by_fd = {p.dev.fd: p for p in pads}     # InputDevice selbst ist nicht hashbar
+    for fd in select.select(list(by_fd), [], [], timeout)[0]:
+        if any(ev.type == e.EV_KEY and ev.value == 1 for ev in by_fd[fd].dev.read()):
+            return by_fd[fd]
     return None
 
 

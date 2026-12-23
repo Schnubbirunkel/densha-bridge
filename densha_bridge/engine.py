@@ -1,16 +1,19 @@
 """Hintergrund-Thread: liest den Adapter und bedient das nachgebildete Geraet."""
 import threading
 import time
+import traceback
 from collections import deque
 
 from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, KeyboardOut, StepOut, XboxOut)
 from .i18n import T
-from .util import WINDOWS
+from .util import CONFIG, VERSION, WINDOWS
 
 if WINDOWS:
     from . import windows as backend
 else:
     from . import linux as backend
+
+LOG = CONFIG.with_name("densha-bridge-fehler.log")
 
 
 def same_kind(device, want):
@@ -36,6 +39,7 @@ class Engine(threading.Thread):
         self._last = None
         self._jobs = deque()
         self._quit = False
+        self._reported = None
 
     # --- Auftraege aus der Oberflaeche
     def submit(self, func, *args):
@@ -168,6 +172,17 @@ class Engine(threading.Thread):
                 self._last = self.dec.notch
                 self.out.notch(self._last, now)
 
+    def _report(self, text):
+        """Unerwarteten Fehler einmal melden und zum Verschicken aufschreiben."""
+        if text == self._reported:
+            return
+        self._reported = text
+        try:
+            LOG.write_text(f"Densha Bridge {VERSION}\n{text}", encoding="utf-8")
+        except OSError:
+            pass
+        self.error = T("Unerwarteter Fehler im Programm. Einzelheiten stehen in:") + f"\n{LOG}"
+
     def run(self):
         while not self._quit:
             try:
@@ -193,5 +208,10 @@ class Engine(threading.Thread):
                 self.do_stop()
                 self._drop()
                 time.sleep(0.2)
+            except Exception:       # sonst endet der Thread still und nichts reagiert mehr
+                self._report(traceback.format_exc())
+                self.do_stop()
+                self._drop()
+                time.sleep(0.5)
         self.do_stop()
         self._drop()
