@@ -109,14 +109,6 @@ class UinputPad:
         self.ui.close()
 
 
-class InheritedUInput(UInput):
-    """Ein uinput-Geraet, das das Programm vor dem Neustart angelegt hat."""
-
-    def __init__(self, fd, name):
-        self.fd, self.name = fd, name
-        self.device = self._find_device(fd)
-
-
 class XboxPad(UinputPad):
     # Linux nennt den X-Knopf des Xbox-Pads BTN_NORTH und den Y-Knopf BTN_WEST.
     KEYS = {"A": e.BTN_SOUTH, "B": e.BTN_EAST, "X": e.BTN_NORTH, "Y": e.BTN_WEST,
@@ -127,12 +119,7 @@ class XboxPad(UinputPad):
             "DP_UP": (e.ABS_HAT0Y, -1), "DP_DOWN": (e.ABS_HAT0Y, 1),
             "LT": (e.ABS_Z, 255), "RT": (e.ABS_RZ, 255)}
 
-    NAME = "Microsoft X-Box 360 pad"
-
-    def __init__(self, fd=None):
-        if fd is not None:
-            self.ui = InheritedUInput(fd, self.NAME)
-            return
+    def __init__(self):
         stick, trig = AbsInfo(0, -32768, 32767, 16, 128, 0), AbsInfo(0, 0, 255, 0, 0, 0)
         hat = AbsInfo(0, -1, 1, 0, 0, 0)
         super().__init__({
@@ -140,7 +127,7 @@ class XboxPad(UinputPad):
             e.EV_ABS: [(e.ABS_X, stick), (e.ABS_Y, stick), (e.ABS_Z, trig), (e.ABS_RX, stick),
                        (e.ABS_RY, stick), (e.ABS_RZ, trig), (e.ABS_HAT0X, hat),
                        (e.ABS_HAT0Y, hat)],
-        }, vendor=0x045E, product=0x028E, version=0x110, name=self.NAME)
+        }, vendor=0x045E, product=0x028E, version=0x110, name="Microsoft X-Box 360 pad")
 
     def set(self, name, down):
         if name in self.KEYS:
@@ -148,12 +135,6 @@ class XboxPad(UinputPad):
         else:
             code, value = self.AXES[name]
             self.write(e.EV_ABS, code, value if down else 0)
-
-    def handover(self):
-        """Gibt den Dateideskriptor heraus. Das Geraet lebt, solange ihn jemand offen haelt."""
-        fd, self.ui.fd = self.ui.fd, -1
-        self.close()
-        return fd
 
     def dpad(self, axis, value):
         self.write(e.EV_ABS, e.ABS_HAT0X if axis == "x" else e.ABS_HAT0Y, value)
@@ -286,17 +267,6 @@ def fix_permission():
 
 def make_xbox():
     return XboxPad()
-
-
-def inherit_xbox(fd):
-    """Uebernimmt das Xbox-Pad des Programms vor dem Neustart, sonst None."""
-    try:
-        if os.fstat(fd).st_rdev != os.stat("/dev/uinput").st_rdev:
-            return None
-        os.set_inheritable(fd, False)
-        return XboxPad(fd)
-    except OSError:
-        return None
 
 
 def make_keyboard(names):

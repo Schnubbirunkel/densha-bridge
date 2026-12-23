@@ -76,7 +76,7 @@ def rig(tmp_path, monkeypatch):
         p.close()
 
 
-def test_setup_then_play(rig, monkeypatch):
+def test_setup_then_play(rig):
     win, adapter, until = rig
     wiz = win.wizard
     win.start_wizard()
@@ -108,7 +108,7 @@ def test_setup_then_play(rig, monkeypatch):
     win.home.toggle.click()
     until(lambda: win.engine.mode == "xbox")
     time.sleep(0.5)
-    pad = evdev.InputDevice(win.engine.pad.ui.device.path)
+    pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
     for name, code in (("A", e.BTN_SOUTH), ("B", e.BTN_EAST), ("START", e.BTN_START)):
         adapter.set(0, 0, name)
         until(lambda: code in pad.active_keys())
@@ -145,7 +145,7 @@ def test_setup_then_play(rig, monkeypatch):
     win.home.toggle.click()
     until(lambda: win.engine.mode == "meitetsu")
     time.sleep(0.5)
-    pad = evdev.InputDevice(win.engine.pad.ui.device.path)
+    pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
     presses = []
 
     def pressed():
@@ -159,29 +159,11 @@ def test_setup_then_play(rig, monkeypatch):
     adapter.set(2, 0)
     until(lambda: len(pressed()) == 7 and win.engine.out.held is None)
     assert presses[4:] == [e.BTN_NORTH] + [e.BTN_WEST] * 2
-    # Abziehen meldet das Pad nicht ab, nach dem Einstecken geht es von selbst weiter
-    path = win.engine.pad.ui.device.path
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a: None)
-    for p in adapter.ports:
-        p.close()
-    until(lambda: win.engine.mode is None and not win.engine.connected)
-    adapter.__init__()
-    until(lambda: win.engine.mode == "meitetsu")
-    assert win.engine.pad.ui.device.path == path
-    presses.clear()
-    pressed()
-    presses.clear()
-    adapter.set(0, 1)
-    until(lambda: len(pressed()) == 2)
-    assert presses == [e.BTN_NORTH, e.BTN_SOUTH]
     kinds = [kind for _, kind, _ in win.engine.recording()["events"]]
     assert {"raw", "levers", "start", "key"} <= set(kinds)
     pad.close()
-    win.poll()
-    win.home.toggle.click()                     # Trennen meldet es ab
-    until(lambda: win.engine.mode is None and win.engine.pad is None)
-    assert not any(evdev.InputDevice(p).info.vendor == 0x045E for p in evdev.list_devices())
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
+    until(lambda: win.engine.mode is None)
 
     # dasselbe als ZUIKI-Mascon
     if not os.access("/dev/uhid", os.W_OK):

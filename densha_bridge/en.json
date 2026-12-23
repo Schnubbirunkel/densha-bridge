@@ -25,7 +25,7 @@
  "Das hat nicht gepasst": "That didn't match",
  "Das ließ sich nicht öffnen:": "Could not open:",
  "Der Adapter liefert für den Fahrhebel keine brauchbaren Richtungen. Bitte noch einmal durchgehen, sonst anderen Adapter verwenden.": "The adapter gives no usable directions for the power lever. Please go through it again, otherwise use a different adapter.",
- "Der Adapter wurde getrennt. Wieder einstecken, dann geht es von selbst weiter.": "The adapter was disconnected. Plug it back in and it carries on by itself.",
+ "Der Adapter wurde getrennt. Bitte wieder einstecken und neu verbinden.": "The adapter was disconnected. Please plug it back in and connect again.",
  "Der Controller ist eingerichtet.\n\nBeweg beide Hebel und schau, ob die Anzeige links richtig mitgeht.": "The controller is set up.\n\nMove both levers and check that the display on the left follows.",
  "Der Fahrhebel bleibt auf N.": "The power lever stays at N.",
  "Der Fahrhebel passt nicht zum bekannten Muster. Bitte noch einmal durchgehen.": "The power lever doesn't match the known pattern. Please go through it again.",

@@ -85,28 +85,6 @@ def test_recording_is_saved(window, monkeypatch, tmp_path):
     assert data["calibration"] and str(file) in shown[0]
 
 
-def test_restart_after_update_keeps_the_mode_and_the_pad(window, monkeypatch):
-    win, app, _ = window
-
-    class Pad:
-        def handover(self):
-            return 7
-    calls = []
-    monkeypatch.setattr(updater, "restart", lambda *a: calls.append(a))
-    win.home.games.setCurrentIndex(win.home.games.findData("meitetsu"))
-    while win.engine._jobs:
-        app.processEvents()
-    win.engine.pad = Pad()
-    win.engine.auto = "meitetsu", win.cfg
-    win.installed = "file"
-    win.do_update()
-    assert calls == [("file", "meitetsu", 7)]
-    monkeypatch.setenv(updater.RESUME, "meitetsu")
-    new = gui.Window(check_updates=False)
-    assert new.engine.auto[0] == "meitetsu" and updater.RESUME not in gui.os.environ
-    new.close()
-
-
 def test_update_bar(window):
     win, app, _ = window
     win.on_update_found({"version": "9.0.0", "url": "", "sha256": ""}, False)

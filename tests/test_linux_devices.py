@@ -3,7 +3,6 @@ import glob
 import os
 import sys
 import time
-from pathlib import Path
 
 import pytest
 
@@ -13,7 +12,7 @@ if sys.platform == "win32":
 import evdev
 from evdev import ecodes as e
 
-from densha_bridge import linux, updater
+from densha_bridge import linux
 
 
 def need(path):
@@ -61,45 +60,6 @@ def test_zuiki_is_a_hid_device_with_hidraw_node():
         assert not any(d.ident[0] == 0x0F0D for d in linux.gamepads())
     finally:
         out.close()
-
-
-def test_xbox_pad_survives_a_restart_of_the_program(monkeypatch, tmp_path):
-    """Nach einem Update uebernimmt der neue Prozess dasselbe Geraet."""
-    need("/dev/uinput")
-    pad = linux.XboxPad()
-    time.sleep(0.5)
-    dev = evdev.InputDevice(pad.ui.device.path)
-    code = f"""#!{sys.executable}
-import sys, time
-sys.path.insert(0, {str(Path(__file__).resolve().parent.parent)!r})
-from densha_bridge import linux, updater
-mode, fd = updater.handed_over()
-assert mode == "meitetsu"
-pad = linux.inherit_xbox(fd)
-pad.set("A", True)
-time.sleep(2)
-pad.close()
-"""
-    program = tmp_path / "new-version"
-    program.write_text(code)
-    program.chmod(0o755)
-    updater.restart(program, "meitetsu", pad.handover())
-    end = time.monotonic() + 10
-    while e.BTN_SOUTH not in dev.active_keys():
-        assert time.monotonic() < end, "new process did not press A"
-        time.sleep(0.02)
-    with pytest.raises(OSError):            # der neue Prozess meldet es am Ende ab
-        while time.monotonic() < end:
-            dev.active_keys()
-            time.sleep(0.05)
-    dev.close()
-
-
-def test_inherit_refuses_other_files(tmp_path):
-    need("/dev/uinput")
-    with open(tmp_path / "x", "w") as f:
-        assert linux.inherit_xbox(f.fileno()) is None
-    assert linux.inherit_xbox(9999) is None
 
 
 def test_xbox_pad_moves_the_stick():
