@@ -120,9 +120,17 @@ def test_setup_then_play(rig):
     adapter.set(0, 0)
     until(lambda: pad.absinfo(e.ABS_HAT0Y).value == 0)
 
+    pulls = []
+
+    def collect():              # laufend lesen, der Puffer des Kernels fasst nur wenige Schritte
+        while (ev := pad.read_one()) is not None:
+            if ev.type == e.EV_ABS and ev.value == 255:
+                pulls.append(ev)
+
+    collect()
     adapter.set(0, 4)
-    until(lambda: win.engine.out.current == 4 and win.engine.out.held is None)
-    pulls = [ev for ev in pad.read() if ev.type == e.EV_ABS and ev.value == 255]
+    until(lambda: collect() or win.engine.out.current == 4 and win.engine.out.held is None)
+    collect()
     assert [ev.code for ev in pulls] == [e.ABS_Z] * 16 + [e.ABS_RZ] * 12
     adapter.set(9, 0)
     until(lambda: e.BTN_NORTH in pad.active_keys())
