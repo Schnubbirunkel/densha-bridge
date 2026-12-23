@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-**Retro Rail: Japan!** mit dem PlayStation-1-Controller „Densha de GO!“ mit zwei Hebeln (SLPH-00051) am USB-Adapter spielen, unter **Linux** und **Windows**.
+**Retro Rail: Japan!** und **Japanese Rail Sim: Operating the MEITETSU Line** mit dem PlayStation-1-Controller „Densha de GO!“ mit zwei Hebeln (SLPH-00051) am USB-Adapter spielen, unter **Linux** und **Windows**.
 
 ![Hauptfenster](docs/screenshots/de_2_xbox.png)
 
@@ -19,10 +19,12 @@ Neue Versionen meldet das Programm selbst und spielt sie mit einem Klick ein.
 
 ## Loslegen
 
-1. In Steam: Retro Rail: Japan! → Eigenschaften → Controller → **Steam Input deaktivieren**.
+1. In Steam: dein Spiel → Eigenschaften → Controller → **Steam Input deaktivieren**.
 2. **Controller einrichten** anklicken und den Schritten folgen.
-3. Modus wählen, **Verbinden** anklicken, dann das Spiel starten.
-4. Vor jeder Fahrt den Bremshebel auf B8 stellen, nicht auf Notbremse: Die beendet die Fahrt. Verrutschen die Stufen doch einmal, SELECT halten, die Hebel auf die Stufe stellen, die das Spiel anzeigt, und loslassen.
+3. Spielprofil wählen. Die Einstellungen sind pro Spiel gespeichert, und der Startknopf öffnet das passende. **Verbinden** anklicken, dann das Spiel starten.
+4. Retro Rail: Vor jeder Fahrt den Bremshebel auf B8 stellen, nicht auf Notbremse: Die beendet die Fahrt. Verrutschen die Stufen doch einmal, SELECT halten, die Hebel auf die Stufe stellen, die das Spiel anzeigt, und loslassen.
+
+### Retro Rail: Japan!
 
 | Modus | System | So funktioniert er |
 |---|---|---|
@@ -32,7 +34,14 @@ Neue Versionen meldet das Programm selbst und spielt sie mit einem Klick ein.
 
 In Menüs SELECT halten und A (hoch), B (runter) oder C (rechts) drücken.
 
+### Japanese Rail Sim: Operating the MEITETSU Line
+
+Das Profil braucht keine Startoption und keine Moduswahl. Das Spiel sieht einen Xbox-Controller, unter Windows ist dafür ViGEmBus nötig. Jede Raste wird zu Drücken auf A (Richtung Fahren) oder Y (Richtung Bremse), Neutral ist X. Der erste Hebelzug einer Fahrt gleicht die Stufen ab. Das Spiel hat 7 Bremsstufen, B8 wirkt deshalb wie B7. C ist die Hupe. A (Bestätigen) und B (Zurück) sind nur für Menüs: Während der Fahrt verstellen sie die Stufe. In Menüs die Hebel nicht bewegen, oder dabei SELECT halten.
+
 ## Stand
+
+Das MEITETSU-Profil folgt der Steuerungsanzeige des Spiels und ist bisher nur simuliert getestet.
+
 
 Unter Linux sind ZUIKI- und Xbox-Modus im Spiel bestätigt, der ZUIKI-Modus ist die bessere Wahl. Die Windows-Version ist noch nicht mit echter Hardware getestet. Unter Windows sieht das Spiel zusätzlich den Adapter selbst. Fragt es nach der Einrichtung eines Controllers, brich das ab. Adapter, die links und rechts nicht gleichzeitig melden können, bringen eventuell einzelne Fahrstufen durcheinander.
 

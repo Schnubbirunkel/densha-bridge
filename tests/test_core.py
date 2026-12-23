@@ -1,5 +1,5 @@
 from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, KeyboardOut,
-                                XboxOut, analyse_brake, analyse_power)
+                                MeitetsuOut, XboxOut, analyse_brake, analyse_power)
 from densha_bridge.updater import ASSET, parse_release
 
 LINES = {1: "K1", 2: "K2", 4: "K3", 8: "K4"}
@@ -115,6 +115,89 @@ def test_select_and_lever_adjusts_without_touching_the_game():
     layer.notch(2, t)
     settle(out, t)
     assert game.notch == 2
+
+
+class Meitetsu:
+    """Das Spiel laut seiner Steuerungsanzeige: P5..N..B7, Notbremse nur durch langes Y ab B7."""
+    def __init__(self, notch=-7):
+        self.notch, self.now, self.since, self.sent, self.seen = notch, 0.0, None, [], []
+
+    def set(self, name, down):
+        if name == "Y":
+            self.since = self.now if down else None
+        if not down:
+            return
+        self.sent.append(name)
+        if name == "Y" and self.notch > -7:
+            self.notch -= 1
+            self.since = None
+        elif name == "A":
+            self.notch = min(5, self.notch + 1)
+            if self.notch == -8:
+                self.notch = -7
+        elif name == "X":
+            self.notch = 0
+        elif name == "B" and self.notch:
+            self.notch = 5 if self.notch > 0 else -7
+        self.seen.append(self.notch)
+
+    def dpad(self, axis, value):
+        pass
+
+    def run(self, out, seconds=3):
+        for _ in range(int(seconds / 0.005)):
+            out.tick(self.now)
+            self.now += 0.005
+            if self.since is not None and self.now - self.since > 0.5 and self.notch == -7:
+                self.notch = -9
+
+
+def test_meitetsu_every_change_from_every_start():
+    game_notch = lambda n: -7 if n == -8 else n
+    for real in (*range(-7, 6), -9):
+        for first in range(-9, 6):
+            for second in range(-9, 6):
+                game = Meitetsu(real)
+                out = MeitetsuOut(game, -8)
+                game.run(out, 0.3)
+                assert not game.sent            # ohne Hebelzug passiert nichts
+                for n in (first, second):
+                    out.notch(n, game.now)
+                    game.run(out)
+                    assert game.notch == game_notch(n), (real, first, second)
+
+
+def test_meitetsu_sync_on_b7_never_releases_the_brake():
+    game = Meitetsu(-7)
+    out = MeitetsuOut(game, -8)
+    out.notch(-7, 0)
+    game.run(out)
+    assert max(game.seen) == -6 and game.notch == -7 and "X" not in game.sent
+
+
+def test_meitetsu_recovers_after_menu_buttons_and_select():
+    game, idle = Meitetsu(-7), dict.fromkeys(BUTTONS, False)
+    out = MeitetsuOut(game, 0)
+    layer = ButtonLayer(out)
+    layer.notch(3, 0)
+    game.run(out)
+    for name in ("A", "B"):
+        layer.update({**idle, name: True}, game.now)
+        layer.update(idle, game.now)
+        layer.notch(-2, game.now)
+        game.run(out)
+        assert game.notch == -2
+    sent = len(game.sent)
+    layer.update({**idle, "SELECT": True}, game.now)
+    layer.notch(4, game.now)
+    game.run(out)
+    layer.update(idle, game.now)
+    assert len(game.sent) == sent
+    layer.notch(5, game.now)
+    game.run(out)
+    assert game.notch == 5
+    layer.update({**idle, "C": True}, game.now)
+    assert game.sent[-1] == "LB"
 
 
 def test_select_alone_still_works():

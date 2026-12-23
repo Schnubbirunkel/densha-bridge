@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-Play **Retro Rail: Japan!** with the two-lever PlayStation 1 "Densha de GO!" controller (SLPH-00051) on a USB adapter, on **Linux** and **Windows**.
+Play **Retro Rail: Japan!** and **Japanese Rail Sim: Operating the MEITETSU Line** with the two-lever PlayStation 1 "Densha de GO!" controller (SLPH-00051) on a USB adapter, on **Linux** and **Windows**.
 
 ![Main window](docs/screenshots/en_2_xbox.png)
 
@@ -19,10 +19,12 @@ New versions are announced in the program and installed with one click.
 
 ## Getting started
 
-1. In Steam: Retro Rail: Japan! → Properties → Controller → **Disable Steam Input**.
+1. In Steam: your game → Properties → Controller → **Disable Steam Input**.
 2. Click **Set up controller** and follow the steps.
-3. Pick a mode, click **Connect**, then start the game.
-4. Before every run, put the brake lever on B8, not on emergency: emergency ends the run. If the notches ever get out of step, hold SELECT, move the levers to the notch the game shows, and let go.
+3. Pick the game profile. The settings are saved per game and the start button opens the matching one. Click **Connect**, then start the game.
+4. Retro Rail: before every run, put the brake lever on B8, not on emergency: emergency ends the run. If the notches ever get out of step, hold SELECT, move the levers to the notch the game shows, and let go.
+
+### Retro Rail: Japan!
 
 | Mode | System | How it works |
 |---|---|---|
@@ -32,7 +34,14 @@ New versions are announced in the program and installed with one click.
 
 In menus, hold SELECT and press A (up), B (down) or C (right).
 
+### Japanese Rail Sim: Operating the MEITETSU Line
+
+The profile needs no launch option and no choice of mode. The game sees an Xbox controller; on Windows this needs ViGEmBus. Every notch becomes presses of A (towards power) or Y (towards brake), neutral is X. The first lever move of a run syncs the notches. The game has 7 brake notches, so B8 acts like B7. C is the horn. A (confirm) and B (back) are for menus only: during a run they change the notch. Don't move the levers in menus, or hold SELECT while you do.
+
 ## Status
+
+The MEITETSU profile follows the game's own control screen and has only been tested in simulation so far.
+
 
 ZUIKI mode and Xbox mode are confirmed in the game on Linux; ZUIKI mode is the better choice. The Windows version has not been tested with real hardware yet. On Windows the game also sees the adapter itself; if it asks you to set up a controller, cancel that. Adapters that can't report left and right at the same time may confuse some power notches.
 

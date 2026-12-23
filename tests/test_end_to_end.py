@@ -136,11 +136,36 @@ def test_setup_then_play(rig):
     until(lambda: e.BTN_NORTH in pad.active_keys())
     assert not any(d.ident[0] == 0x045E for d in linux.gamepads())
 
+    # Profil Meitetsu: Wechsel trennt, danach Schritte mit A und Y, Neutral mit X
+    pad.close()
+    win.home.games.setCurrentIndex(win.home.games.findData("meitetsu"))
+    until(lambda: win.engine.mode is None)
+    adapter.set(8, 0)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == -8)
+    win.home.toggle.click()
+    until(lambda: win.engine.mode == "meitetsu")
+    time.sleep(0.5)
+    pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
+    presses = []
+
+    def pressed():
+        while (ev := pad.read_one()) is not None:
+            if ev.type == e.EV_KEY and ev.value == 1:
+                presses.append(ev.code)
+        return presses
+    adapter.set(0, 3)
+    until(lambda: len(pressed()) == 4 and win.engine.out.held is None)
+    assert presses == [e.BTN_NORTH] + [e.BTN_SOUTH] * 3
+    adapter.set(2, 0)
+    until(lambda: len(pressed()) == 7 and win.engine.out.held is None)
+    assert presses[4:] == [e.BTN_NORTH] + [e.BTN_WEST] * 2
+    pad.close()
+    win.home.games.setCurrentIndex(win.home.games.findData("retro"))
+    until(lambda: win.engine.mode is None)
+
     # dasselbe als ZUIKI-Mascon
     if not os.access("/dev/uhid", os.W_OK):
         return
-    win.home.toggle.click()
-    until(lambda: win.engine.mode is None)
     adapter.set(3, 0)
     win.home.radios["zuiki"].setChecked(True)
     until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == -3)

@@ -15,14 +15,19 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import updater
-from .core import (BUTTONS, XBOX_EB, CalibrationError, StepOut, analyse_brake, analyse_power,
-                   notch_name)
+from .core import (BUTTONS, XBOX_EB, CalibrationError, MeitetsuOut, StepOut, analyse_brake,
+                   analyse_power, notch_name)
 from .engine import Engine, backend
 from .i18n import LANGS, T, set_lang
 from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_config
 
+# Spielprofile: Name und Steam-Nummer. Retro Rail merkt sich den gewaehlten Modus samt
+# Einstellungen, Meitetsu hat genau einen.
+GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
+         "meitetsu": ("Japanese Rail Sim: MEITETSU Line", 2281540)}
+
 DEFAULTS = {
-    "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
+    "game": "retro", "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -330,7 +335,15 @@ class Home(QWidget):
         left.addWidget(self.setup)
 
         right = QVBoxLayout()
-        right.addWidget(label(T("Als was soll das Spiel ihn sehen?")))
+        self.games = QComboBox()
+        for key, (name, _) in GAMES.items():
+            self.games.addItem(name, key)
+        self.games.setCurrentIndex(self.games.findData(cfg["game"]))
+        self.games.currentIndexChanged.connect(self.change_game)
+        right.addWidget(label(T("Spielprofil")))
+        right.addWidget(self.games)
+        self.ask_mode = label(T("Als was soll das Spiel ihn sehen?"))
+        right.addWidget(self.ask_mode)
         names = {"zuiki": T("ZUIKI-Mascon (empfohlen)"),
                  "xbox": T("Xbox-Controller"), "tastatur": T("Tastatur")}
         self.radios = {}
@@ -381,7 +394,7 @@ class Home(QWidget):
         right.addWidget(self.status)
         self.toggle = button("", self.on_toggle, "main")
         right.addWidget(self.toggle)
-        self.game = button(T("Spiel starten"), win.launch_game)
+        self.game = button("", win.launch_game)
         right.addWidget(self.game)
 
         row = QHBoxLayout()
@@ -439,27 +452,41 @@ class Home(QWidget):
         return box
 
     def mode(self):
+        if self.games.currentData() == "meitetsu":
+            return "meitetsu"
         return next(m for m, r in self.radios.items() if r.isChecked())
 
     def changed(self, *_):
         if not any(r.isChecked() for r in self.radios.values()):
             return
-        mode = self.mode()
+        mode, game = self.mode(), self.games.currentData()
+        for w in (self.ask_mode, *self.radios.values()):
+            w.setVisible(game == "retro")
+        self.game.setText(T("{spiel} starten", spiel=GAMES[game][0]))
         self.key_box.setVisible(mode == "tastatur")
         self.xbox_box.setVisible(mode == "xbox")
         self.copy.setVisible(mode == "zuiki")
-        self.bottom.setVisible(mode != "zuiki")
+        self.bottom.setVisible(mode in ("xbox", "tastatur"))
         self.info.setText({
             "zuiki": T("Jede Raste kommt genau so im Spiel an. Dafür in Steam unter Eigenschaften > "
                        "Allgemein > Startoptionen einmalig diese Zeile einfügen und Steam Input "
                        "deaktivieren:"),
             "xbox": T("Bewegt sich der Hebel im Spiel nicht, hier etwas anderes wählen. Das geht "
                       "auch, während das Spiel läuft."),
-            "tastatur": T("Gleiche Tasten wählen wie im Spiel unter Options > Controls.")}[mode])
-        self.win.cfg.update(mode=mode, bottom=-9 if self.bottom.isChecked() else -8,
+            "tastatur": T("Gleiche Tasten wählen wie im Spiel unter Options > Controls."),
+            "meitetsu": T("Das Spiel sieht einen Xbox-Controller. Es kennt nur 7 Bremsstufen, B8 "
+                          "wirkt deshalb wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in "
+                          "Menüs drücken, während der Fahrt verstellen sie die Stufe.")}[mode])
+        if game == "retro":         # die Wahl fuer Retro Rail merken, auch wenn Meitetsu dran ist
+            self.win.cfg["mode"] = mode
+        self.win.cfg.update(game=game, bottom=-9 if self.bottom.isChecked() else -8,
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
                             keys={k: c.currentData() for k, c in self.combos.items()})
         save_config(self.win.cfg)
+
+    def change_game(self, *_):
+        self.engine.submit(self.engine.do_stop)     # verbunden waere sonst noch das alte Profil
+        self.changed()
 
     def rebind(self, *_):
         self.changed()
@@ -520,7 +547,10 @@ class Home(QWidget):
             text, color = T("Läuft."), GREEN
             if n is not None:
                 text += " " + T("Stufe:") + " " + notch_name(n)
-            if isinstance(out, StepOut):
+            if isinstance(out, MeitetsuOut):
+                text += "\n" + T("In Menüs die Hebel nicht bewegen, oder dabei SELECT halten: Sie "
+                                 "drücken dort Tasten.")
+            elif isinstance(out, StepOut):
                 text += "\n" + T("Vor jeder Fahrt den Bremshebel auf B8 stellen, damit die Stufen "
                                  "stimmen. Nicht auf Notbremse.")
         elif not access:
@@ -547,6 +577,8 @@ class Window(QStackedWidget):
         for key, value in DEFAULTS.items():
             self.cfg.setdefault(key, copy.deepcopy(value))
         self.cfg.setdefault("lang", "de" if QLocale.system().name().startswith("de") else "en")
+        if self.cfg["game"] not in GAMES:
+            self.cfg["game"] = "retro"
         if self.cfg["mode"] not in backend.MODES:
             self.cfg["mode"] = backend.DEFAULT_MODE
         set_lang(self.cfg["lang"])
@@ -683,7 +715,7 @@ class Window(QStackedWidget):
         if not backend.fix_permission():
             QMessageBox.warning(self, T("Nicht freigeschaltet"),
                                 T("Das hat nicht geklappt oder wurde abgebrochen."))
-        elif not backend.has_access(self.cfg["mode"]):
+        elif not backend.has_access(self.home.mode()):
             QMessageBox.information(self, T("Fast fertig"), T("Bitte den PC einmal neu starten."))
 
     def open_url(self, url):
@@ -696,10 +728,21 @@ class Window(QStackedWidget):
             QMessageBox.warning(self, "Densha Bridge", T("Das ließ sich nicht öffnen:") + f"\n{url}")
 
     def launch_game(self):
-        self.open_url("steam://rungameid/2951440")
+        self.open_url(f"steam://rungameid/{GAMES[self.cfg['game']][1]}")
 
     def help(self):
-        text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Retro Rail: Japan! &gt; Eigenschaften "
+        text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Japanese Rail Sim: Operating the "
+                 "MEITETSU Line &gt; Eigenschaften &gt; Controller &gt; Steam Input deaktivieren. "
+                 "Eine Startoption ist nicht nötig.<br><br>"
+                 "<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
+                 "3. Spiel starten<br>4. Der erste Hebelzug in der Fahrt gleicht die Stufen ab"
+                 "<br>Dieses Fenster dabei offen lassen.<br><br>"
+                 "<b>Tasten</b><br>A = Bestätigen, B = Zurück, C = Hupe, START = Pause, "
+                 "SELECT = Musik. SELECT halten und A = hoch, B = runter, C = rechts. "
+                 "Während der Fahrt A und B nicht drücken, sie verstellen dort die Stufe.<br><br>"
+                 "<b>Stufen im Spiel verrutscht?</b><br>Beide Hebel in Grundstellung: Das setzt auch "
+                 "das Spiel auf N."
+                 ) if self.cfg["game"] == "meitetsu" else T("<b>Einmalig in Steam</b><br>Rechtsklick auf Retro Rail: Japan! &gt; Eigenschaften "
                  "&gt; Controller &gt; Steam Input deaktivieren.<br><br>"
                  "<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
                  "3. Spiel starten<br>4. Vor jeder Fahrt den Bremshebel auf B8, der Fahrhebel bleibt auf N"

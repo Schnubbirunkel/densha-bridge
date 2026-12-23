@@ -4,7 +4,8 @@ import time
 import traceback
 from collections import deque
 
-from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, KeyboardOut, StepOut, XboxOut)
+from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, KeyboardOut, MeitetsuOut,
+                   StepOut, XboxOut)
 from .i18n import T
 from .util import CONFIG, VERSION, WINDOWS
 
@@ -89,6 +90,8 @@ class Engine(threading.Thread):
         if mode == "xbox":
             return XboxOut(backend.make_xbox(), cfg["xbox_lever"], cfg["xbox_eb"], cfg["bottom"],
                            notch)
+        if mode == "meitetsu":
+            return MeitetsuOut(backend.make_xbox(), notch)
         names = {n for n in cfg["keys"].values() if n} | set(KeyboardOut.ARROWS.values())
         return KeyboardOut(backend.make_keyboard(names), cfg["keys"], cfg["bottom"], notch)
 

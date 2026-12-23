@@ -263,6 +263,83 @@ class XboxOut(StepOut):
         super().__init__(pad, *XBOX_LEVERS[lever], eb, bottom, start)
 
 
+class MeitetsuOut(StepOut):
+    """Japanese Rail Sim: Operating the MEITETSU Line, ueber dessen Xbox-Belegung.
+
+    A = eine Stufe Richtung Fahren, Y = eine Richtung Bremse, X = Neutral. Das Spiel kennt
+    P5..N..B7, ab B7 fuehrt langes Y in die Notbremse. A und B steuern die Menues, verstellen
+    aber waehrend der Fahrt auch die Stufe. Danach ist die Stufe im Spiel unbekannt, und der
+    naechste Hebelzug gleicht ab: auf B7 mit genug Schritten (loest die Bremse nicht), sonst
+    ueber Neutral."""
+    MAP = {"A": "A", "B": "B", "C": "LB", "START": "START", "SELECT": "BACK"}
+    UP, DOWN, NEUTRAL = "A", "Y", "X"
+    BOTTOM = -7
+    # Reicht von jeder Stufe bis B7. Steht das Spiel auf Notbremse, holt es erst ein A zurueck.
+    ALL = (DOWN, UP) + (DOWN,) * (StepOut.TOP - BOTTOM)     # von hinten gelesen
+
+    def __init__(self, pad, start=None):
+        super().__init__(pad, self.UP, self.DOWN, "", self.BOTTOM, start)
+        self.target = self.current = self.BOTTOM    # gesendet wird erst beim ersten Hebelzug
+        self.unsure = True          # Stufe im Spiel unbekannt
+        self.sync = []              # Tasten bis B7, die zum Abgleich noch fehlen
+
+    def resume(self):
+        self.paused = False         # der naechste Hebelzug gleicht ab
+
+    def notch(self, n, now):
+        if self.paused:
+            self.unsure = True
+            return
+        self.target = n
+        if self.unsure:
+            self.unsure, self.sync = False, list(self.ALL)
+
+    def _next(self):
+        """-> Taste fuer den naechsten Schritt oder None"""
+        goal = max(self.target, self.BOTTOM)
+        if self.sync:
+            if goal == self.BOTTOM:
+                self.current = self.BOTTOM
+                return self.sync.pop()
+            self.sync, self.current = [], 0
+            return self.NEUTRAL
+        if self.target == -9 and self.current == self.BOTTOM:
+            self.current = -9
+            return self.DOWN
+        if self.current in (self.target, goal):
+            return None
+        if goal == 0 or goal * self.current < 0:
+            self.current = 0
+            return self.NEUTRAL
+        up = goal > self.current
+        if self.current == -9:
+            self.current = self.BOTTOM
+        else:
+            self.current += 1 if up else -1
+        return self.UP if up else self.DOWN
+
+    def tick(self, now):
+        if self.current == self.target == -9 and self.held:
+            return False            # Notbremse: Y gedrueckt lassen, solange der Hebel dort steht
+        if now < self.next:
+            return True
+        if self.held is not None:
+            self.pad.set(self.held, False)
+            self.held, self.next = None, now + self.GAP
+            return True
+        name = self._next()
+        if name is None:
+            return False
+        self.pad.set(name, True)
+        self.held, self.next = name, now + self.PRESS
+        return True
+
+    def button(self, name, down):
+        if down and name in ("A", "B"):
+            self.unsure = True
+        super().button(name, down)
+
+
 class KeyboardOut(StepOut):
     ARROWS = {("x", -1): "LEFT", ("x", 1): "RIGHT", ("y", -1): "UP", ("y", 1): "DOWN"}
 

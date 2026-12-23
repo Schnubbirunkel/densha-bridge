@@ -44,6 +44,27 @@ def test_old_config_is_kept_and_language_switches(window):
     assert win.wizard.next.text() == "Next"
 
 
+def test_each_game_has_its_own_profile(window, monkeypatch):
+    win, app, path = window
+    home, opened = win.home, []
+    monkeypatch.setattr(win, "open_url", opened.append)
+    home.radios[gui.backend.DEFAULT_MODE].setChecked(True)
+    home.game.setEnabled(True)
+    home.game.click()
+    home.games.setCurrentIndex(home.games.findData("meitetsu"))
+    assert home.mode() == "meitetsu" and not home.xbox_box.isVisible()
+    assert not any(r.isVisible() for r in home.radios.values())
+    assert "MEITETSU" in home.game.text()
+    home.game.click()
+    assert opened == ["steam://rungameid/2951440", "steam://rungameid/2281540"]
+    saved = json.loads(path.read_text())
+    assert saved["game"] == "meitetsu" and saved["mode"] == gui.backend.DEFAULT_MODE
+    win.rebuild()                               # wie nach einem Neustart
+    assert win.home.mode() == "meitetsu"
+    win.home.games.setCurrentIndex(0)
+    assert win.home.mode() == gui.backend.DEFAULT_MODE
+
+
 def test_update_bar(window):
     win, app, _ = window
     win.on_update_found({"version": "9.0.0", "url": "", "sha256": ""}, False)
