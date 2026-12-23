@@ -96,6 +96,7 @@ def analyse_power(power_snaps):
 class Decoder:
     """Rohzustand -> entprellte Hebelstufen. Zeit wird uebergeben (testbar)."""
     SETTLE = 0.03        # so lange muss eine Stufe anliegen
+    SETTLE_POWER = 0.12  # Fahrstufe, die auch nur ein Zwischenbild beim Umschalten sein kann
     SETTLE_EB = 0.20     # Adapter melden kurz faelschlich Notbremse, im Spiel waere das das Ende
     SETTLE_GUESS = 0.25  # "nichts gedrueckt" weit weg von Neutral
 
@@ -131,6 +132,25 @@ class Decoder:
             self.seen_power = n
         return n, self.SETTLE
 
+    def _lines(self, n):
+        """Leitungen, die der Adapter bei Fahrstufe n meldet."""
+        tri, left, right = POWER_BITS[n]
+        neutral = self.cal["power"].get("neutral")      # nur bei Steuerkreuz als Achse
+        if n == 0 and neutral:
+            left, right = int(neutral == "left"), 0
+        return {name for name, on in zip("TLR", (tri, left, right)) if on}
+
+    def _doubtful(self, n):
+        """Die drei Kontakte schalten nie genau gleichzeitig. Dazwischen entstehen Muster, die
+        wie andere Stufen aussehen. Sicher ist nur eine Nachbarstufe, die beim Wechsel in die
+        Gegenrichtung nicht vorkommen kann."""
+        if self.power is None or n is None or n == self.power:
+            return False
+        if abs(n - self.power) > 1:
+            return True
+        other = 2 * self.power - n
+        return 0 <= other <= 5 and self._lines(n) <= self._lines(self.power) | self._lines(other)
+
     def _settle(self, which, value, hold, now):
         if value is None or value == getattr(self, which):
             self._pend[which] = None
@@ -148,6 +168,8 @@ class Decoder:
         b = self._raw_brake(state)
         self._settle("brake", b, self.SETTLE_EB if b == 9 else self.SETTLE, now)
         p, hold = self._raw_power(state)
+        if self._doubtful(p):
+            hold = max(hold, self.SETTLE_POWER)
         self._settle("power", p, hold, now)
 
     @property

@@ -1,3 +1,5 @@
+from itertools import permutations, product
+
 from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, KeyboardOut,
                                 MeitetsuOut, XboxOut, analyse_brake, analyse_power)
 from densha_bridge.updater import ASSET, parse_release
@@ -19,6 +21,47 @@ def test_calibration_and_every_notch():
         for t in range(20):
             d.update(raw(brake, power), t * 0.02)
         assert d.notch == want
+
+
+def power_cal(kind):
+    if kind == "buttons":
+        return {"kind": "buttons", "tri": "K5", "left": "K6", "right": "K7"}
+    return {"kind": "axis", "tri": "K5", "axis": "A0", "left": -1, "right": 1, "neutral": kind}
+
+
+def power_raw(kind, lines):
+    tri, left, right = lines
+    s = {**raw(0, 0), "K5": tri, "K6": left, "K7": right}
+    if kind != "buttons":               # Steuerkreuz als Achse: links+rechts geht nicht
+        both = -1 if kind == "left" else 0
+        s["A0"] = both if left and right else right - left
+    return s
+
+
+def test_worn_power_contacts_do_not_show_false_notches():
+    """Zwischen zwei Rasten schalten die drei Kontakte einzeln, in beliebiger Reihenfolge."""
+    for kind, a, step in product(("buttons", "idle"), range(6), (-1, 1)):
+        b = a + step
+        if not 0 <= b <= 5:
+            continue
+        changes = [i for i in range(3) if POWER_BITS[a][i] != POWER_BITS[b][i]]
+        for order, gap in product(permutations(changes), (0.02, 0.05, 0.08)):
+            d = Decoder({"brake": {str(k): v for k, v in LINES.items()}, "power": power_cal(kind)})
+            lines, now, seen = list(POWER_BITS[a]), 0.0, []
+
+            def wait(seconds):
+                nonlocal now
+                for _ in range(round(seconds / 0.005)):
+                    d.update(power_raw(kind, lines), now)
+                    now += 0.005
+                    if d.power is not None and seen[-1:] != [d.power]:
+                        seen.append(d.power)
+            wait(0.5)
+            for i in order:
+                lines[i] ^= 1
+                wait(gap)
+            wait(0.4)
+            assert seen == [a, b], (kind, order, gap)
 
 
 class Game:
