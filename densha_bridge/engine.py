@@ -21,6 +21,28 @@ def same_kind(device, want):
     return device.ident == [want["vid"], want["pid"], want["name"]]
 
 
+class KeptPad:
+    """Das Xbox-Pad fuer eine Verbindung. close() laesst nur alles los: MEITETSU erkennt im
+    laufenden Spiel kein neues Pad. Es bleibt deshalb angemeldet, solange der Adapter abgezogen ist
+    oder das Programm nach einem Update neu startet. Trennen und Beenden melden es ab."""
+
+    def __init__(self, pad):
+        self.pad, self.held = pad, set()
+
+    def set(self, name, down):
+        (self.held.add if down else self.held.discard)(name)
+        self.pad.set(name, down)
+
+    def dpad(self, axis, value):
+        self.pad.dpad(axis, value)
+
+    def close(self):
+        for name in list(self.held):
+            self.set(name, False)
+        for axis in "xy":
+            self.pad.dpad(axis, 0)
+
+
 class Engine(threading.Thread):
     """Liest den Adapter und bedient das nachgebildete Geraet. Die Oberflaeche liest nur
     die Attribute und schickt Auftraege ueber submit()."""
@@ -30,6 +52,10 @@ class Engine(threading.Thread):
         self.device = cfg.get("device")
         self.cal = cfg.get("calibration")
         self.src = self.dec = self.out = self.layer = None
+        self.pad = None            # das angemeldete Xbox-Pad, siehe KeptPad
+        self.auto = None           # (Modus, Einstellungen): verbinden, sobald die Hebel lesbar sind
+        self.handover = False      # beim Beenden das Pad nicht abmelden, sondern weitergeben
+        self.pad_fd = None         # das weitergegebene Pad
         self.smooth = True         # Fahrhebel glaetten, setzt die Oberflaeche jederzeit
         self.raw = {}              # aktueller Rohzustand (nur Werte ungleich 0)
         self.raw_since = 0.0
@@ -75,11 +101,13 @@ class Engine(threading.Thread):
         self.device, self.cal, self.detecting = device, cal, False
 
     def do_start(self, mode, cfg):
-        self.do_stop()
+        self.auto = None
+        self._stop()
         if self.dec is None or self.dec.notch is None:
             self.error = T("Hebelstellung nicht lesbar. Beide Hebel sauber einrasten und "
                            "nochmal starten.")
             return
+        self._cfg = cfg
         try:
             self.out = self._make_out(mode, cfg, self.dec.notch)
         except BridgeError as err:
@@ -101,15 +129,18 @@ class Engine(threading.Thread):
             pass
         self.mode = mode
 
-    @staticmethod
-    def _make_out(mode, cfg, notch):
+    def _make_out(self, mode, cfg, notch):
+        if mode not in ("xbox", "meitetsu"):
+            self._close_pad()       # das Spiel soll nicht zwei Controller sehen
+        elif self.pad is None:
+            self.pad = backend.make_xbox()
         if mode == "zuiki":
             return backend.make_zuiki(notch)
         if mode == "xbox":
-            return XboxOut(backend.make_xbox(), cfg["xbox_lever"], cfg["xbox_eb"], cfg["bottom"],
+            return XboxOut(KeptPad(self.pad), cfg["xbox_lever"], cfg["xbox_eb"], cfg["bottom"],
                            notch)
         if mode == "meitetsu":
-            return MeitetsuOut(backend.make_xbox(), notch)
+            return MeitetsuOut(KeptPad(self.pad), notch)
         names = {n for n in cfg["keys"].values() if n} | set(KeyboardOut.ARROWS.values())
         return KeyboardOut(backend.make_keyboard(names), cfg["keys"], cfg["bottom"], notch)
 
@@ -118,6 +149,16 @@ class Engine(threading.Thread):
             self.out.rebind(*XBOX_LEVERS[lever], eb)
 
     def do_stop(self):
+        self.auto = None
+        self._stop()
+        self._close_pad()
+
+    def _close_pad(self):
+        pad, self.pad = self.pad, None
+        if pad:
+            pad.close()
+
+    def _stop(self):
         out, self.out, self.layer, self.mode = self.out, None, None, None
         if out:
             try:
@@ -196,6 +237,8 @@ class Engine(threading.Thread):
             if levers != self._levers:
                 self._levers = levers
                 self.note("levers", levers)
+            if self.auto and not self.out and self.dec.notch is not None:
+                self.do_start(*self.auto)
             if self.out and self.dec.notch != self._last:
                 self._last = self.dec.notch
                 self.layer.notch(self._last, now)
@@ -225,15 +268,16 @@ class Engine(threading.Thread):
                         time.sleep(0.3)
             except OSError:
                 if self.out:
-                    self.error = T("Der Adapter wurde getrennt. Bitte wieder einstecken und "
-                                   "neu verbinden.")
+                    self.error = T("Der Adapter wurde getrennt. Wieder einstecken, dann geht es "
+                                   "von selbst weiter.")
+                    self.auto = self.mode, self._cfg
                     if not isinstance(self.out, StepOut):  # Zug nicht unter Last weiterfahren lassen
                         try:
                             self.out.notch(-8, 0)     # Notbremse waere Game Over
                             time.sleep(0.3)
                         except OSError:
                             pass
-                self.do_stop()
+                self._stop()
                 self._drop()
                 time.sleep(0.2)
             except Exception:       # sonst endet der Thread still und nichts reagiert mehr
@@ -241,5 +285,8 @@ class Engine(threading.Thread):
                 self.do_stop()
                 self._drop()
                 time.sleep(0.5)
-        self.do_stop()
+        self._stop()
         self._drop()
+        if self.pad and self.handover:
+            self.pad_fd, self.pad = self.pad.handover(), None
+        self._close_pad()

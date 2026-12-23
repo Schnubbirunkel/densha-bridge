@@ -246,6 +246,10 @@ class XboxPad:
                 ((-1, "DP_UP"), (1, "DP_DOWN")):
             self.set(name, value == v)
 
+    def handover(self):
+        self.close()        # ViGEmBus bindet das Pad an den Prozess
+        return None
+
     def close(self):
         self.dll.vigem_target_remove(self.client, self.target)
         self.dll.vigem_target_free(self.target)
@@ -263,6 +267,10 @@ def fix_permission():
 
 def make_xbox():
     return XboxPad()
+
+
+def inherit_xbox(fd):
+    return None
 
 
 def make_keyboard(names):

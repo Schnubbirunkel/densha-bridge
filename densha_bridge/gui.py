@@ -492,6 +492,8 @@ class Home(QWidget):
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
                             keys={k: c.currentData() for k, c in self.combos.items()})
         save_config(self.win.cfg)
+        if self.engine.auto and self.engine.auto[0] != mode:
+            self.engine.submit(self.engine.do_stop)
 
     def change_game(self, *_):
         self.engine.submit(self.engine.do_stop)     # verbunden waere sonst noch das alte Profil
@@ -511,7 +513,7 @@ class Home(QWidget):
 
     def on_toggle(self):
         eng, cfg = self.engine, self.win.cfg
-        if eng.mode:
+        if eng.mode or eng.auto:
             eng.submit(eng.do_stop)
             return
         if self.mode() == "tastatur" and not (cfg["keys"]["hoch"] and cfg["keys"]["runter"]):
@@ -546,13 +548,14 @@ class Home(QWidget):
         self.perm.setVisible(not access)
         for w in (*self.radios.values(), self.key_box, self.bottom):
             w.setEnabled(not mode)
-        name = "stop" if mode else "main"
+        active = bool(mode or eng.auto)     # auto: wartet nur auf den Adapter
+        name = "stop" if active else "main"
         if self.toggle.objectName() != name:
             self.toggle.setObjectName(name)
             self.toggle.style().unpolish(self.toggle)
             self.toggle.style().polish(self.toggle)
-        self.toggle.setText(T("Trennen") if mode else T("Verbinden"))
-        self.toggle.setEnabled(bool(mode) or (ok and access))
+        self.toggle.setText(T("Trennen") if active else T("Verbinden"))
+        self.toggle.setEnabled(active or (ok and access))
         self.game.setEnabled(bool(mode))
         if mode:
             n = dec.notch if dec else None
@@ -600,7 +603,14 @@ class Window(QStackedWidget):
         self.busy = False
         self.setWindowTitle("Densha Bridge")
         self.resize(900, 720)
+        mode, pad = updater.handed_over()
+        if pad is not None:
+            self.engine.pad = backend.inherit_xbox(pad)
         self.build()
+        if mode == self.home.mode():
+            self.engine.auto = mode, copy.deepcopy(self.cfg)
+        else:
+            self.engine.submit(self.engine.do_stop)     # meldet ein uebernommenes Pad ab
         self.engine.start()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -677,8 +687,10 @@ class Window(QStackedWidget):
 
     def do_update(self):
         if self.installed:
+            mode = self.engine.mode or (self.engine.auto or [None])[0]
+            self.engine.handover = True
             self.close()
-            updater.restart(self.installed)
+            updater.restart(self.installed, mode, self.engine.pad_fd)
             return
         if not updater.own_file():
             self.open_url(updater.PAGE)

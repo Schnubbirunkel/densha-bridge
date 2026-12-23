@@ -18,6 +18,9 @@ PAGE = f"https://github.com/{REPO}/releases/latest"
 ASSET = "Densha_Bridge.exe" if WINDOWS else "Densha_Bridge.AppImage"
 
 
+RESUME, PAD = "DENSHA_BRIDGE_RESUME", "DENSHA_BRIDGE_PAD"
+
+
 class UpdateError(Exception):
     pass
 
@@ -129,7 +132,25 @@ def install(info, progress, target=None):
     return target
 
 
-def restart(target):
+def restart(target, mode=None, pad_fd=None):
+    """Startet die neue Version. Sie verbindet sich im selben Modus wieder und uebernimmt unter
+    Linux das angemeldete Xbox-Pad, damit ein laufendes Spiel nichts davon merkt."""
     env = clean_env()
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    subprocess.Popen([str(target)], env=env, start_new_session=not WINDOWS)
+    extra = {}
+    if mode:
+        env[RESUME] = mode
+    if pad_fd is not None:
+        env[PAD] = str(pad_fd)
+        extra["pass_fds"] = [pad_fd]
+    try:
+        subprocess.Popen([str(target)], env=env, start_new_session=not WINDOWS, **extra)
+    finally:
+        if pad_fd is not None:
+            os.close(pad_fd)
+
+
+def handed_over():
+    """-> (Modus, Dateideskriptor) vom Programm vor dem Neustart, jeweils oder None"""
+    mode, fd = os.environ.pop(RESUME, None), os.environ.pop(PAD, "")
+    return mode, int(fd) if fd.isdigit() else None
