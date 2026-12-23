@@ -117,6 +117,7 @@ class XboxPad(UinputPad):
     AXES = {"LS_UP": (e.ABS_Y, -32768), "LS_DOWN": (e.ABS_Y, 32767),
             "RS_UP": (e.ABS_RY, -32768), "RS_DOWN": (e.ABS_RY, 32767),
             "DP_UP": (e.ABS_HAT0Y, -1), "DP_DOWN": (e.ABS_HAT0Y, 1),
+            "DP_LEFT": (e.ABS_HAT0X, -1), "DP_RIGHT": (e.ABS_HAT0X, 1),
             "LT": (e.ABS_Z, 255), "RT": (e.ABS_RZ, 255)}
 
     def __init__(self):

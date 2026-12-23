@@ -402,7 +402,9 @@ class Handle:
         if goal == -9:
             self.current = -9
             return self.eb
-        if self.current in (None, -9) or goal == 0 or goal * self.current < 0:
+        if self.current is None and goal == -8 == self.bottom and not self.eb:
+            self.current = 0        # ganz bis zum Anschlag geht auch ohne vorher zu loesen
+        elif self.current in (None, -9) or goal == 0 or goal * self.current < 0:
             self.current = 0
             return self.neutral
         up = goal > self.current
@@ -410,45 +412,27 @@ class Handle:
         return self.up if up else self.down
 
 
-class JrEastOut(KeyboardOut):
-    """JR EAST Train Simulator, ueber dessen feste Tastenbelegung.
+class HandleOut(StepOut):
+    """Ausgabe ueber einen oder zwei Hebel im Spiel. Unterklassen setzen handles und goals()."""
+    both = False        # True: notch() bekommt (Bremse, Fahren) statt der gemeinsamen Stufe
+    moved = False       # gesendet wird erst beim ersten Hebelzug
+    handles = ()
 
-    Zuege mit einem Hebel (etwa E233): Q = Richtung Bremse, Z = Richtung Fahren, S = Neutral,
-    1 = Notbremse. Zuege mit zwei Hebeln (etwa 211): Bremse mit Punkt, Komma, M und /, Fahren mit
-    Z, A und S. Das Spiel wertet Buchstaben aus, die Namen hier meinen aber die Lage auf der
-    US-Tastatur. Auf einer deutschen liegt Z dort, wo die US-Tastatur Y hat, und die Taste, die
-    Windows der US-Taste / zuordnet, ist das # (BACKSLASH)."""
-    KEYS = {"A": "ENTER", "B": "SPACE", "C": "E", "START": "ESC", "SELECT": "C"}
-    LAYOUTS = {"qwerty": ("Z", "SLASH"), "qwertz": ("Y", "BACKSLASH")}
-
-    def __init__(self, pad, cfg):
-        super().__init__(pad, {**self.KEYS, "hoch": "", "runter": "", "notbremse": ""}, -8)
-        z, slash = self.LAYOUTS[cfg["layout"]]
-        self.both = cfg["levers"] == 2      # Hebel getrennt uebergeben statt zusammengefasst
-        if self.both:
-            self.handles = [Handle("COMMA", "DOT", "M", slash, -cfg["brakes"]), Handle(z, "A", "S")]
-        else:
-            self.handles = [Handle(z, "Q", "S", "1", -cfg["brakes"])]
-        self.moved = False          # gesendet wird erst beim ersten Hebelzug
-
-    @classmethod
-    def names(cls):
-        """Alle Tasten, die vorkommen koennen."""
-        return {"Q", "S", "1", "DOT", "COMMA", "M", "A", *cls.KEYS.values(),
-                *cls.ARROWS.values(), *(k for keys in cls.LAYOUTS.values() for k in keys)}
+    def forget(self):
+        """Stufen im Spiel unbekannt, der naechste Hebelzug gleicht ab."""
+        self.moved = False
+        for h in self.handles:
+            h.current = None
 
     def resume(self):
-        self.paused = False         # der naechste Hebelzug gleicht ab
+        self.paused = False
 
     def notch(self, n, now):
-        """n: gemeinsame Stufe, bei Zuegen mit zwei Hebeln (Bremse, Fahren)"""
         if self.paused:
-            self.moved = False
-            for h in self.handles:
-                h.current = None
+            self.forget()
             return
         self.moved = True
-        for h, goal in zip(self.handles, (-n[0], n[1]) if self.both else (n,)):
+        for h, goal in zip(self.handles, self.goals(n)):
             h.goal = goal
 
     def tick(self, now):
@@ -464,6 +448,72 @@ class JrEastOut(KeyboardOut):
         self.pad.set(name, True)
         self.held, self.next = name, now + self.PRESS
         return True
+
+
+class JrEastOut(HandleOut, KeyboardOut):
+    """JR EAST Train Simulator, ueber dessen feste Tastenbelegung.
+
+    Zuege mit einem Hebel (etwa E233): Q = Richtung Bremse, Z = Richtung Fahren, S = Neutral,
+    1 = Notbremse. Zuege mit zwei Hebeln (etwa 211): Bremse mit Punkt, Komma, M und /, Fahren mit
+    Z, A und S. Das Spiel wertet Buchstaben aus, die Namen hier meinen aber die Lage auf der
+    US-Tastatur. Auf einer deutschen liegt Z dort, wo die US-Tastatur Y hat, und die Taste, die
+    Windows der US-Taste / zuordnet, ist das # (BACKSLASH)."""
+    KEYS = {"A": "ENTER", "B": "SPACE", "C": "E", "START": "ESC", "SELECT": "C"}
+    LAYOUTS = {"qwerty": ("Z", "SLASH"), "qwertz": ("Y", "BACKSLASH")}
+
+    def __init__(self, pad, cfg):
+        KeyboardOut.__init__(self, pad, {**self.KEYS, "hoch": "", "runter": "", "notbremse": ""}, -8)
+        z, slash = self.LAYOUTS[cfg["layout"]]
+        self.both = cfg["levers"] == 2
+        if self.both:
+            self.handles = [Handle("COMMA", "DOT", "M", slash, -cfg["brakes"]), Handle(z, "A", "S")]
+        else:
+            self.handles = [Handle(z, "Q", "S", "1", -cfg["brakes"])]
+
+    @classmethod
+    def names(cls):
+        """Alle Tasten, die vorkommen koennen."""
+        return {"Q", "S", "1", "DOT", "COMMA", "M", "A", *cls.KEYS.values(),
+                *cls.ARROWS.values(), *(k for keys in cls.LAYOUTS.values() for k in keys)}
+
+    def goals(self, n):
+        return (-n[0], n[1]) if self.both else (n,)
+
+
+class KyotoOut(HandleOut):
+    """Japanese Rail Sim: Journey to Kyoto, ueber dessen Xbox-Belegung TYPE-A.
+
+    Zwei getrennte Hebel. Fahren 0..4: Steuerkreuz unten = eine Stufe mehr, rechts = eine weniger
+    (unter 0 beginnt die elektrische Bremse, deshalb nie rechts bis 0), oben = aus. Bremse
+    D, 1..7, Notbremse: B = staerker, A = schwaecher, X = loesen. A, B und das Steuerkreuz bedienen
+    auch die Menues. Danach ist die Stufe unbekannt, und der naechste Hebelzug gleicht ab."""
+    MAP = {"A": "A", "B": "B", "C": "RB", "START": "START", "SELECT": "LB"}
+    TOP, EMERGENCY = 4, -8          # Notbremse ist hier einfach die Stufe nach B7
+    both = True
+
+    def __init__(self, pad):
+        super().__init__(pad, "", "", "", self.EMERGENCY)
+        self.brake = Handle("A", "B", "X", bottom=self.EMERGENCY)
+        self.handles = [self.brake, Handle("DP_DOWN", "DP_RIGHT", "DP_UP")]
+
+    def goals(self, n):
+        brake, power = n
+        return self.EMERGENCY if brake == 9 else max(-brake, -7), min(power, self.TOP)
+
+    def tick(self, now):
+        if self.held == "B" and self.brake.goal == self.brake.current == self.EMERGENCY:
+            return False            # gedrueckt lassen, falls das Spiel hier langes Druecken will
+        return super().tick(now)
+
+    def button(self, name, down):
+        if down and name in ("A", "B"):
+            self.forget()
+        super().button(name, down)
+
+    def dpad(self, axis, value):
+        if value:
+            self.forget()
+        super().dpad(axis, value)
 
 
 class ButtonLayer:

@@ -40,13 +40,17 @@ Das Profil braucht keine Startoption und keine Moduswahl. Das Spiel sieht einen 
 
 Springt die Fahrstufe beim Bewegen des Hebels hin und her, hilft der Haken **Fahrhebel glätten**. Er wird pro Spielprofil gespeichert.
 
+### Japanese Rail Sim: Journey to Kyoto
+
+Das Spiel sieht einen Xbox-Controller, unter Windows ist dafür ViGEmBus nötig. Im Spiel muss die Controller-Belegung TYPE-A eingestellt sein. Das Spiel hat selbst zwei Hebel, und jeder folgt deinem. Es kennt 4 Fahrstufen und 7 Bremsstufen, P5 wirkt deshalb wie P4 und B8 wie B7. C ist die Hupe, START ist Pause, SELECT wechselt die Führerstandsansicht. A (Bestätigen) und B (Zurück) sind nur für Menüs: Während der Fahrt verstellen sie die Bremse. Verrutschen die Stufen, beide Hebel in Grundstellung bringen.
+
 ### JR EAST Train Simulator
 
 Das Spiel bekommt Tastendrücke. Treiber und Startoption sind nicht nötig, aber sein Fenster muss im Vordergrund sein. Im Profil wählst du, ob der Zug einen Hebel (etwa E233) oder zwei (etwa 211) hat, wie viele Bremsstufen er kennt und welche Tastaturbelegung dein PC nutzt. A ist Bestätigen und Hupe, B bestätigt ATS, C ist EB-Reset, START ist Pause, SELECT blendet den Führerstand ein und aus. Verrutschen die Stufen, beide Hebel in Grundstellung bringen. Die Baureihe 185 und der KiHa 54 gehen noch nicht.
 
 ## Stand
 
-Das MEITETSU-Profil ist unter Linux im Spiel bestätigt. Das JR-EAST-Profil ist bisher nur simuliert getestet.
+Das MEITETSU-Profil ist unter Linux im Spiel bestätigt. Die Profile für JR EAST und Journey to Kyoto sind bisher nur simuliert getestet.
 
 
 Unter Linux sind ZUIKI- und Xbox-Modus im Spiel bestätigt, der ZUIKI-Modus ist die bessere Wahl. Die Windows-Version ist noch nicht mit echter Hardware getestet. Unter Windows sieht das Spiel zusätzlich den Adapter selbst. Fragt es nach der Einrichtung eines Controllers, brich das ab. Adapter, die links und rechts nicht gleichzeitig melden können, bringen eventuell einzelne Fahrstufen durcheinander.

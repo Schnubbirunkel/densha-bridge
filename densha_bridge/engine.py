@@ -5,7 +5,7 @@ import traceback
 from collections import deque
 
 from .core import (XBOX_LEVERS, ButtonLayer, BridgeError, Decoder, JrEastOut, KeyboardOut,
-                   MeitetsuOut, StepOut, XboxOut)
+                   KyotoOut, MeitetsuOut, StepOut, XboxOut)
 from .i18n import T
 from .util import CONFIG, VERSION, WINDOWS
 
@@ -98,6 +98,8 @@ class Engine(threading.Thread):
                            notch)
         if mode == "meitetsu":
             return MeitetsuOut(backend.make_xbox(), notch)
+        if mode == "kyoto":
+            return KyotoOut(backend.make_xbox())
         if mode == "jreast":
             return JrEastOut(backend.make_keyboard(JrEastOut.names()), cfg["jreast"])
         names = {n for n in cfg["keys"].values() if n} | set(KeyboardOut.ARROWS.values())

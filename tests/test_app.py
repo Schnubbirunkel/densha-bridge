@@ -70,7 +70,7 @@ def test_each_game_has_its_own_profile(window, monkeypatch):
     win.home.games.setCurrentIndex(1)
     win.home.smooth.setChecked(False)
     assert json.loads(path.read_text())["smooth"] == {"retro": True, "meitetsu": False,
-                                                         "jreast": True}
+                                                         "jreast": True, "kyoto": True}
 
 
 def test_jreast_profile_joins_an_existing_config(tmp_path, monkeypatch):
@@ -90,7 +90,7 @@ def test_jreast_profile_joins_an_existing_config(tmp_path, monkeypatch):
     win.close()
     saved = json.loads(path.read_text())
     assert saved["jreast"] == {"levers": 2, "brakes": 8, "layout": "qwertz"}
-    assert saved["smooth"] == {"retro": True, "meitetsu": False, "jreast": True}
+    assert saved["smooth"] == {"retro": True, "meitetsu": False, "jreast": True, "kyoto": True}
 
 
 def test_restart_after_update_warns_only_while_connected(window, monkeypatch):

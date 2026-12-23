@@ -15,8 +15,8 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import updater
-from .core import (BUTTONS, XBOX_EB, CalibrationError, JrEastOut, MeitetsuOut, StepOut,
-                   analyse_brake, analyse_power, notch_name)
+from .core import (BUTTONS, XBOX_EB, CalibrationError, JrEastOut, KyotoOut, MeitetsuOut,
+                   StepOut, analyse_brake, analyse_power, notch_name)
 from .engine import Engine, backend
 from .i18n import LANGS, T, set_lang
 from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_config
@@ -25,10 +25,11 @@ from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_c
 # Einstellungen, die anderen Spiele haben genau einen.
 GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
          "meitetsu": ("Japanese Rail Sim: MEITETSU Line", 2281540),
-         "jreast": ("JR EAST Train Simulator", 2111630)}
+         "jreast": ("JR EAST Train Simulator", 2111630),
+         "kyoto": ("Japanese Rail Sim: Journey to Kyoto", 1761290)}
 
 DEFAULTS = {
-    "game": "retro", "smooth": {"retro": False, "meitetsu": True, "jreast": True},
+    "game": "retro", "smooth": {"retro": False, "meitetsu": True, "jreast": True, "kyoto": True},
     "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
@@ -499,6 +500,10 @@ class Home(QWidget):
             "meitetsu": T("Das Spiel sieht einen Xbox-Controller. Es kennt nur 7 Bremsstufen, B8 "
                           "wirkt deshalb wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in "
                           "Menüs drücken, während der Fahrt verstellen sie die Stufe."),
+            "kyoto": T("Das Spiel sieht einen Xbox-Controller. Es hat selbst zwei Hebel, jeder folgt "
+                       "seinem. Dort gibt es 4 Fahrstufen und 7 Bremsstufen: P5 wirkt wie P4 und "
+                       "B8 wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in Menüs drücken, "
+                       "während der Fahrt verstellen sie die Bremse."),
             "jreast": T("Das Spiel bekommt Tastendrücke, ein Treiber ist nicht nötig. Sein Fenster "
                         "muss dabei im Vordergrund sein.\n\nA = Bestätigen und Hupe\nB = "
                         "ATS bestätigen\nC = EB-Reset")}[mode])
@@ -582,7 +587,7 @@ class Home(QWidget):
             if isinstance(out, JrEastOut):
                 text += "\n" + T("Stimmt die Stufe im Spiel nicht, beide Hebel kurz in "
                                  "Grundstellung bringen.")
-            elif isinstance(out, MeitetsuOut):
+            elif isinstance(out, (MeitetsuOut, KyotoOut)):
                 text += "\n" + T("In Menüs die Hebel nicht bewegen, oder dabei SELECT halten: Sie "
                                  "drücken dort Tasten.")
             elif isinstance(out, StepOut):
@@ -787,6 +792,24 @@ class Window(QStackedWidget):
         self.open_url(f"steam://rungameid/{GAMES[self.cfg['game']][1]}")
 
     def help(self):
+        if self.cfg["game"] == "kyoto":
+            text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Japanese Rail Sim: Journey to Kyoto "
+                     "&gt; Eigenschaften &gt; Controller &gt; Steam Input deaktivieren. Im Spiel muss "
+                     "die Controller-Belegung auf TYPE-A stehen.<br><br>"
+                     "<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
+                     "3. Spiel starten<br>4. Der erste Hebelzug in der Fahrt gleicht die Stufen ab"
+                     "<br>Dieses Fenster dabei offen lassen.<br><br>"
+                     "<b>Tasten</b><br>A = Bestätigen, B = Zurück, C = Hupe, START = Pause, "
+                     "SELECT = Führerstand. SELECT halten und A = hoch, B = runter, C = rechts. "
+                     "Während der Fahrt nur C, START und SELECT drücken, der Rest verstellt die "
+                     "Hebel im Spiel.<br><br>"
+                     "<b>Stufen im Spiel verrutscht?</b><br>Beide Hebel in Grundstellung: Das löst "
+                     "auch im Spiel die Bremse und stellt den Fahrhebel auf 0.")
+            if WINDOWS:
+                text += T("<br><br><b>Windows</b><br>Dieses Profil braucht den kostenlosen Treiber "
+                          "ViGEmBus.")
+            QMessageBox.information(self, T("Hilfe"), text)
+            return
         if self.cfg["game"] == "jreast":
             text = T("<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Auswählen, ob der Zug "
                      "im Spiel einen oder zwei Hebel hat<br>3. Verbinden<br>4. Spiel starten und in "

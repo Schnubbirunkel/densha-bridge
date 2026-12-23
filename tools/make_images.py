@@ -58,7 +58,7 @@ for lang in ("de", "en"):
         win.home.poll()
         app.processEvents()
         win.grab().save(str(shots / f"{lang}_{i + 1}_{mode}.png"))
-    for i, game in enumerate(("meitetsu", "jreast"), 5):
+    for i, game in enumerate(("meitetsu", "jreast", "kyoto"), 5):
         win.home.games.setCurrentIndex(win.home.games.findData(game))
         win.home.poll()
         app.processEvents()
