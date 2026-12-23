@@ -163,8 +163,22 @@ def test_setup_then_play(rig):
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
     until(lambda: win.engine.mode is None)
 
-    # Profil Kyoto: jeder Hebel ist ein Stick
+    # Profil Kyoto: erst mit Tasten, dann ist jeder Hebel ein Stick
     win.home.games.setCurrentIndex(win.home.games.findData("kyoto"))
+    adapter.set(0, 0)
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == 0)
+    win.home.toggle.click()
+    until(lambda: win.engine.mode == "kyoto")
+    time.sleep(0.5)
+    pad = evdev.InputDevice(win.engine.out.pad.ui.device.path)
+    presses.clear()
+    adapter.set(0, 2)
+    until(lambda: len(pressed()) == 4 and win.engine.out.held is None)
+    assert presses == [e.KEY_UP, e.KEY_S, e.KEY_X, e.KEY_X]
+    pad.close()
+    win.home.toggle.click()
+    until(lambda: win.engine.mode is None and not win.home.toggle.objectName() == "stop")
+    win.home.kyoto_via.setCurrentIndex(win.home.kyoto_via.findData("stick"))
     adapter.set(0, 0)
     until(lambda: win.home.toggle.isEnabled() and win.engine.dec and win.engine.dec.notch == 0)
     win.home.toggle.click()

@@ -15,8 +15,8 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import updater
-from .core import (BUTTONS, XBOX_EB, CalibrationError, JrEastOut, KyotoOut, MeitetsuOut,
-                   StepOut, analyse_brake, analyse_power, notch_name)
+from .core import (BUTTONS, XBOX_EB, CalibrationError, JrEastOut, KyotoOut, KyotoStickOut,
+                   MeitetsuOut, StepOut, analyse_brake, analyse_power, notch_name)
 from .engine import Engine, backend
 from .i18n import LANGS, T, set_lang
 from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_config
@@ -30,7 +30,7 @@ GAMES = {"retro": ("Retro Rail: Japan!", 2951440),
 
 DEFAULTS = {
     "game": "retro", "smooth": {"retro": False, "meitetsu": True, "jreast": True, "kyoto": True},
-    "kyoto": {"brake": "stick"}, "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
+    "kyoto_via": "keys", "jreast": {"levers": 1, "brakes": 8, "layout": "qwerty"}, "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -386,11 +386,11 @@ class Home(QWidget):
         self.key_box = self.form(rows, self.changed)
         right.addWidget(self.key_box)
 
-        self.kyoto_brake = QComboBox()
-        self.kyoto_brake.addItem(T("rechter Stick"), "stick")
-        self.kyoto_brake.addItem(T("Knöpfe A, B, X"), "buttons")
-        self.kyoto_box = self.form([(T("Bremse im Spiel über"), self.kyoto_brake,
-                                     cfg["kyoto"]["brake"])], self.changed)
+        self.kyoto_via = QComboBox()
+        self.kyoto_via.addItem(T("Tastatur (empfohlen)"), "keys")
+        self.kyoto_via.addItem(T("Xbox-Controller"), "stick")
+        self.kyoto_box = self.form([(T("Spiel steuern über"), self.kyoto_via, cfg["kyoto_via"])],
+                                   self.changed)
         right.addWidget(self.kyoto_box)
 
         jr = cfg["jreast"]
@@ -508,10 +508,10 @@ class Home(QWidget):
             "meitetsu": T("Das Spiel sieht einen Xbox-Controller. Es kennt nur 7 Bremsstufen, B8 "
                           "wirkt deshalb wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in "
                           "Menüs drücken, während der Fahrt verstellen sie die Stufe."),
-            "kyoto": T("Das Spiel sieht einen Xbox-Controller. Es hat selbst zwei Hebel, jeder folgt "
-                       "seinem. Dort gibt es 4 Fahrstufen und 7 Bremsstufen: P5 wirkt wie P4 und "
-                       "B8 wie B7.\n\nC = Hupe\nA = Bestätigen, B = Zurück: nur in Menüs drücken, "
-                       "während der Fahrt verstellen sie die Bremse."),
+            "kyoto": T("Das Spiel hat selbst zwei Hebel, jeder folgt deinem. Dort gibt es 4 "
+                       "Fahrstufen und 7 Bremsstufen: P5 wirkt wie P4 und B8 wie B7. Das Fenster "
+                       "des Spiels muss im Vordergrund sein.\n\nA = Bestätigen, B = Zurück\n"
+                       "C = Hupe"),
             "jreast": T("Das Spiel bekommt Tastendrücke, ein Treiber ist nicht nötig. Sein Fenster "
                         "muss dabei im Vordergrund sein.\n\nA = Bestätigen und Hupe\nB = "
                         "ATS bestätigen\nC = EB-Reset")}[mode])
@@ -520,7 +520,7 @@ class Home(QWidget):
         self.engine.smooth = self.win.cfg["smooth"][game] = self.smooth.isChecked()
         self.win.cfg.update(game=game, bottom=-9 if self.bottom.isChecked() else -8,
                             xbox_lever=self.lever.currentData(), xbox_eb=self.eb.currentData(),
-                            kyoto={"brake": self.kyoto_brake.currentData()},
+                            kyoto_via=self.kyoto_via.currentData(),
                             jreast={"levers": self.jr_levers.currentData(),
                                     "brakes": self.jr_brakes.currentData(),
                                     "layout": self.jr_layout.currentData()},
@@ -596,7 +596,7 @@ class Home(QWidget):
             if isinstance(out, JrEastOut):
                 text += "\n" + T("Stimmt die Stufe im Spiel nicht, beide Hebel kurz in "
                                  "Grundstellung bringen.")
-            elif isinstance(out, (MeitetsuOut, KyotoOut)):
+            elif isinstance(out, (MeitetsuOut, KyotoOut, KyotoStickOut)):
                 text += "\n" + T("In Menüs die Hebel nicht bewegen, oder dabei SELECT halten: Sie "
                                  "drücken dort Tasten.")
             elif isinstance(out, StepOut):
@@ -802,21 +802,16 @@ class Window(QStackedWidget):
 
     def help(self):
         if self.cfg["game"] == "kyoto":
-            text = T("<b>Einmalig in Steam</b><br>Rechtsklick auf Japanese Rail Sim: Journey to Kyoto "
-                     "&gt; Eigenschaften &gt; Controller &gt; Steam Input deaktivieren. Im Spiel muss "
-                     "die Controller-Belegung auf TYPE-A stehen.<br><br>"
-                     "<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
-                     "3. Spiel starten<br>4. Der erste Hebelzug in der Fahrt gleicht die Stufen ab"
-                     "<br>Dieses Fenster dabei offen lassen.<br><br>"
+            text = T("<b>Spielen</b><br>1. Beide Hebel in Grundstellung<br>2. Verbinden<br>"
+                     "3. Spiel starten und in sein Fenster klicken<br>4. Der erste Hebelzug in der "
+                     "Fahrt gleicht die Stufen ab<br>Dieses Fenster dabei offen lassen.<br><br>"
                      "<b>Tasten</b><br>A = Bestätigen, B = Zurück, C = Hupe, START = Pause, "
-                     "SELECT = Führerstand. SELECT halten und A = hoch, B = runter, C = rechts. "
-                     "Während der Fahrt nur C, START und SELECT drücken, der Rest verstellt die "
-                     "Hebel im Spiel.<br><br>"
+                     "SELECT = Führerstand. SELECT halten und A = hoch, B = runter, C = rechts.<br><br>"
                      "<b>Stufen im Spiel verrutscht?</b><br>Beide Hebel in Grundstellung: Das löst "
-                     "auch im Spiel die Bremse und stellt den Fahrhebel auf 0.")
-            if WINDOWS:
-                text += T("<br><br><b>Windows</b><br>Dieses Profil braucht den kostenlosen Treiber "
-                          "ViGEmBus.")
+                     "auch im Spiel die Bremse und stellt den Fahrhebel auf 0.<br><br>"
+                     "<b>Die Hebel tun nichts?</b><br>Im Spiel müssen die Tasten auf Standard stehen. "
+                     "Sonst „Spiel steuern über“ auf Xbox-Controller stellen. Dafür in Steam Input "
+                     "deaktivieren und im Spiel TYPE-A wählen, unter Windows ViGEmBus installieren.")
             QMessageBox.information(self, T("Hilfe"), text)
             return
         if self.cfg["game"] == "jreast":

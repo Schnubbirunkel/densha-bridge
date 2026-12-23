@@ -42,7 +42,7 @@ If the power notch jumps back and forth while you move the lever, tick **Smooth 
 
 ### Japanese Rail Sim: Journey to Kyoto
 
-The game sees an Xbox controller; on Windows this needs ViGEmBus. Its controller layout must be set to TYPE-A. The game has two levers itself, and each one follows yours. It has 4 power notches and 7 brake notches, so P5 acts like P4 and B8 like B7. C is the horn, START is pause, SELECT changes the driver's view. A (confirm) and B (back) are for menus only: during a run they change the brake. If the notches get out of step, put both levers in their home position.
+The game gets key presses, so it needs no driver and no Steam setting, but its window must be in front and its keys must be at their defaults. The game has two levers itself, and each one follows yours. It has 4 power notches and 7 brake notches, so P5 acts like P4 and B8 like B7. A is confirm, B is back, C is the horn, START is pause, SELECT changes the driver's view. If the notches get out of step, put both levers in their home position. As an alternative the profile can use an emulated Xbox controller (layout TYPE-A in the game, Steam Input disabled, ViGEmBus on Windows).
 
 ### JR EAST Train Simulator
 

@@ -519,52 +519,70 @@ class Dial:
         return True
 
 
-class KyotoOut(HandleOut):
-    """Japanese Rail Sim: Journey to Kyoto, ueber dessen Xbox-Belegung TYPE-A.
+class KyotoOut(HandleOut, KeyboardOut):
+    """Japanese Rail Sim: Journey to Kyoto, ueber dessen Standard-Tasten.
 
-    Zwei getrennte Hebel: linker Stick = Fahren 0..4, rechter Stick = Bremse D, 1..7, Notbremse.
-    Die Winkel sind aus der Steuerungsanzeige im Spiel abgemessen. Das Steuerkreuz taugt nicht zum
-    Fahren, im echten Spiel unter Proton kam es nicht an. Die Bremse geht wahlweise auch ueber
-    Knoepfe: B = staerker, A = schwaecher, X = loesen. A und B bedienen auch die Menues, danach ist
-    die Stufe unbekannt, und der naechste Hebelzug gleicht ab."""
+    Zwei getrennte Hebel. Fahren 0..4: X = eine Stufe mehr, D = eine weniger (unter 0 beginnt die
+    elektrische Bremse, deshalb nie mit D bis 0), S = aus. Bremse D, 1..7, Notbremse: rechts =
+    staerker, links = schwaecher, hoch = loesen. Das Steuerkreuz des Xbox-Controllers taugt nicht
+    zum Fahren, im echten Spiel unter Proton kam es nicht an."""
+    KEYS = {"A": "ENTER", "B": "ESC", "C": "W", "START": "ESC", "SELECT": "SPACE"}
+    TOP, EMERGENCY = 4, -8          # Notbremse ist hier einfach die Stufe nach B7
+    both = True
+
+    def __init__(self, pad):
+        KeyboardOut.__init__(self, pad, {**self.KEYS, "hoch": "", "runter": "", "notbremse": ""}, -8)
+        self.brake = Handle("LEFT", "RIGHT", "UP", bottom=self.EMERGENCY)
+        self.power = Handle("X", "D", "S")
+        self.handles = [self.brake, self.power]
+
+    @classmethod
+    def names(cls):
+        """Alle Tasten, die vorkommen koennen."""
+        return {"X", "D", "S", *cls.KEYS.values(), *cls.ARROWS.values()}
+
+    def goals(self, n):
+        return self.EMERGENCY if n[0] == 9 else max(-n[0], -7), min(n[1], self.TOP)
+
+    def notch(self, n, now):
+        super().notch(n, now)
+        if self.brake.current == self.EMERGENCY != self.brake.goal:
+            self.brake.current = None   # aus der Notbremse kommen Schritte nicht sicher an
+
+    def tick(self, now):
+        if self.held == "RIGHT" and self.brake.goal == self.brake.current == self.EMERGENCY:
+            return False            # gedrueckt lassen, die Notbremse braucht langes Druecken
+        return super().tick(now)
+
+    def dpad(self, axis, value):
+        if value:
+            self.forget()           # die Pfeile verstellen waehrend der Fahrt die Bremse
+        super().dpad(axis, value)
+
+
+class KyotoStickOut(StepOut):
+    """Journey to Kyoto ueber die Xbox-Belegung TYPE-A: linker Stick = Fahren 0..4, rechter Stick =
+    Bremse D, 1..7, Notbremse. Die Winkel sind aus der Anzeige im Spiel abgemessen."""
     MAP = {"A": "A", "B": "B", "C": "RB", "START": "START", "SELECT": "LB"}
     POWER = (48, 25, -15, -55, -95)
     BRAKE = (165, 189, 211, 234, 256, 278, 300, 323, 364)
-    TOP, EMERGENCY = 4, 8           # Notbremse ist hier einfach die Stufe nach B7
     both = True
 
-    def __init__(self, pad, brake="stick"):
-        super().__init__(pad, "", "", "", -self.EMERGENCY)
-        self.power = Dial("L", self.POWER)
-        self.brake = Dial("R", self.BRAKE) if brake == "stick" else None
-        self.handles = [] if self.brake else [Handle("A", "B", "X", bottom=-self.EMERGENCY)]
+    def __init__(self, pad):
+        super().__init__(pad, "", "", "", -8)
+        self.power, self.brake = Dial("L", self.POWER), Dial("R", self.BRAKE)
 
-    def goals(self, n):
-        return (-self.EMERGENCY if n[0] == 9 else max(-n[0], -7),)
+    def resume(self):
+        self.paused = False
 
     def notch(self, n, now):
         if not self.paused:
-            self.power.set(min(n[1], self.TOP))
-            if self.brake:
-                self.brake.set(-self.goals(n)[0])
-            for h in self.handles:      # aus der Notbremse kommen Schritte nicht sicher an
-                if h.current == -self.EMERGENCY:
-                    h.current = None
-        super().notch(n, now)
+            self.brake.set(8 if n[0] == 9 else min(n[0], 7))
+            self.power.set(min(n[1], 4))
 
     def tick(self, now):
         busy = self.power.tick(self.pad, now)
-        if self.brake:
-            return self.brake.tick(self.pad, now) or busy
-        h = self.handles[0]
-        if self.held == "B" and h.goal == h.current == -self.EMERGENCY:
-            return busy             # gedrueckt lassen, die Notbremse braucht langes Druecken
-        return super().tick(now) or busy
-
-    def button(self, name, down):
-        if down and name in ("A", "B"):
-            self.forget()
-        super().button(name, down)
+        return self.brake.tick(self.pad, now) or busy
 
 
 class ButtonLayer:

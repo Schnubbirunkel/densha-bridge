@@ -42,7 +42,7 @@ Springt die Fahrstufe beim Bewegen des Hebels hin und her, hilft der Haken **Fah
 
 ### Japanese Rail Sim: Journey to Kyoto
 
-Das Spiel sieht einen Xbox-Controller, unter Windows ist dafür ViGEmBus nötig. Im Spiel muss die Controller-Belegung TYPE-A eingestellt sein. Das Spiel hat selbst zwei Hebel, und jeder folgt deinem. Es kennt 4 Fahrstufen und 7 Bremsstufen, P5 wirkt deshalb wie P4 und B8 wie B7. C ist die Hupe, START ist Pause, SELECT wechselt die Führerstandsansicht. A (Bestätigen) und B (Zurück) sind nur für Menüs: Während der Fahrt verstellen sie die Bremse. Verrutschen die Stufen, beide Hebel in Grundstellung bringen.
+Das Spiel bekommt Tastendrücke. Treiber und Steam-Einstellungen sind nicht nötig, aber sein Fenster muss im Vordergrund sein und seine Tasten müssen auf Standard stehen. Das Spiel hat selbst zwei Hebel, und jeder folgt deinem. Es kennt 4 Fahrstufen und 7 Bremsstufen, P5 wirkt deshalb wie P4 und B8 wie B7. A ist Bestätigen, B Zurück, C die Hupe, START Pause, SELECT wechselt die Führerstandsansicht. Verrutschen die Stufen, beide Hebel in Grundstellung bringen. Ersatzweise kann das Profil einen Xbox-Controller nachbilden (im Spiel Belegung TYPE-A, Steam Input deaktiviert, unter Windows ViGEmBus).
 
 ### JR EAST Train Simulator
 

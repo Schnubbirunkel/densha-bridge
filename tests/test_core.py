@@ -4,7 +4,7 @@ from itertools import combinations, permutations, product
 import pytest
 
 from densha_bridge.core import (BRAKE_BITS, POWER_BITS, BUTTONS, ButtonLayer, Decoder, JrEastOut,
-                                KeyboardOut, KyotoOut, MeitetsuOut, XboxOut, analyse_brake, analyse_power)
+                                KeyboardOut, KyotoOut, KyotoStickOut, MeitetsuOut, XboxOut, analyse_brake, analyse_power)
 from densha_bridge.updater import ASSET, parse_release
 
 LINES = {1: "K1", 2: "K2", 4: "K3", 8: "K4"}
@@ -380,7 +380,7 @@ def test_jreast_syncs_after_select():
 
 class Kyoto:
     """Das Spiel laut seiner Steuerungsanzeige (TYPE-A). Die Sticks zaehlen nach ihrem Winkel,
-    losgelassen bleibt die Stufe stehen (Keep) oder geht auf 0. Aus der Notbremse fuehrt nur X."""
+    losgelassen bleibt die Stufe stehen (Keep) oder geht auf 0. Aus der Notbremse fuehrt nur Loesen."""
     def __init__(self, brake, power, keep):
         self.brake, self.power, self.keep, self.now = brake, power, keep, 0.0
         self.sent, self.seen, self.down = [], [], set()
@@ -389,9 +389,11 @@ class Kyoto:
         (self.down.add if down else self.down.discard)(name)
         if down:
             self.sent.append(name)
-            if self.brake != 8 or name == "X":
-                self.brake = {"A": max(0, self.brake - 1), "B": min(8, self.brake + 1),
-                              "X": 0}.get(name, self.brake)
+            if self.brake != 8 or name == "UP":
+                self.brake = {"LEFT": max(0, self.brake - 1), "RIGHT": min(8, self.brake + 1),
+                              "UP": 0}.get(name, self.brake)
+            self.power = {"X": min(4, self.power + 1), "D": max(-5, self.power - 1),
+                          "S": 0}.get(name, self.power)
             self.seen.append((self.brake, self.power))
 
     def stick(self, side, x, y):
@@ -420,27 +422,30 @@ class Kyoto:
             self.now += 0.005
 
 
-@pytest.mark.parametrize("keep", [True, False])
-@pytest.mark.parametrize("brake", ["stick", "buttons"])
-def test_kyoto_every_change_from_every_start(keep, brake):
+@pytest.mark.parametrize("keep,kind", [(True, KyotoOut), (True, KyotoStickOut),
+                                       (False, KyotoStickOut)])
+def test_kyoto_every_change_from_every_start(keep, kind):
     shown = lambda b, p: ({9: 8, 8: 7}.get(b, b), min(p, 4))
     lever = [(b, 0) for b in range(10)] + [(0, p) for p in range(1, 6)] + [(3, 2), (9, 5)]
     for real in ((0, 0), (7, 0), (8, 0), (4, 3)):
         for first in lever:
             for second in lever:
                 game = Kyoto(*real, keep)
-                out = KyotoOut(game, brake)
+                out = kind(game)
                 game.run(out)
                 assert not game.sent            # ohne Hebelzug passiert nichts
                 for n in (first, second):
                     out.notch(n, game.now)
                     game.run(out)
-                    assert (game.brake, game.power) == shown(*n), (real, first, second)
+                    if n[0] == 9 and kind is KyotoOut:      # gehalten, Fahren wartet so lange
+                        assert game.brake == 8
+                    else:
+                        assert (game.brake, game.power) == shown(*n), (real, first, second)
 
 
 def test_kyoto_brake_stick_moves_without_detours():
     game = Kyoto(0, 0, True)
-    out = KyotoOut(game)
+    out = KyotoStickOut(game)
     for lever, path in ((5, [0, 1, 2, 3, 4, 5]), (9, [6, 7, 8]), (6, [7, 6])):
         game.seen.clear()
         out.notch((lever, 0), game.now)
@@ -448,33 +453,44 @@ def test_kyoto_brake_stick_moves_without_detours():
         assert list(dict.fromkeys(b for b, _ in game.seen)) == path
 
 
-def test_kyoto_buttons_emergency_never_releases_the_brake():
+def test_kyoto_keys_emergency_holds_the_brake():
     game = Kyoto(5, 0, True)
-    out = KyotoOut(game, "buttons")
+    out = KyotoOut(game)
     out.notch((9, 0), 0)
     game.run(out)
-    assert min(b for b, _ in game.seen) >= 5 and game.brake == 8 and "B" in game.down
+    assert min(b for b, _ in game.seen) >= 5 and game.brake == 8 and "RIGHT" in game.down
+    out.notch((8, 0), game.now)
+    game.run(out)
+    assert game.brake == 7 and not game.down
 
 
-def test_kyoto_menu_buttons_send_nothing_else_and_next_move_syncs():
+def test_kyoto_never_reaches_the_electric_brake():
+    game = Kyoto(0, 3, True)
+    out = KyotoOut(game)
+    for power in (4, 1, 0, 2, 0):
+        out.notch((0, power), game.now)
+        game.run(out)
+    assert min(p for _, p in game.seen) == 0
+
+
+def test_kyoto_menu_arrows_send_nothing_else_and_next_move_syncs():
     game, idle = Kyoto(0, 0, True), dict.fromkeys(BUTTONS, False)
-    out = KyotoOut(game, "buttons")
+    out = KyotoOut(game)
     layer = ButtonLayer(out)
     layer.notch((3, 0), 0)
     game.run(out)
-    for name in ("A", "B"):
-        sent = len(game.sent)
-        layer.update({**idle, name: True}, game.now)
-        layer.update(idle, game.now)
-        game.run(out)
-        assert game.sent[sent:] == [name]
-        layer.notch((5, 0), game.now)
-        game.run(out)
-        assert (game.brake, game.power) == (5, 0)
-        layer.notch((3, 0), game.now)
-        game.run(out)
+    sent = len(game.sent)
+    layer.update({**idle, "SELECT": True}, game.now)
+    layer.update({**idle, "SELECT": True, "C": True}, game.now)
+    layer.update(idle, game.now)
+    game.run(out)
+    assert game.sent[sent:] == ["RIGHT"] and game.brake == 4
+    layer.notch((5, 0), game.now)
+    game.run(out)
+    assert (game.brake, game.power) == (5, 0)
+    layer.update({**idle, "A": True}, game.now)
     layer.update({**idle, "C": True}, game.now)
-    assert game.sent[-1] == "RB"
+    assert game.sent[-2:] == ["ENTER", "W"] and game.brake == 5
 
 
 def test_select_alone_still_works():
