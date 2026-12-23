@@ -109,6 +109,8 @@
  "Vor jeder Fahrt den Bremshebel auf B8 stellen, damit die Stufen stimmen. Nicht auf Notbremse.": "Before every run, put the brake lever on B8 so the notches match. Not on emergency.",
  "ZUIKI-Mascon (empfohlen)": "ZUIKI Mascon (recommended)",
  "Spielprofil": "Game profile",
+ "Messwerte speichern": "Save measurements",
+ "Die letzten Hebelbewegungen sind gespeichert:": "The latest lever movements have been saved:",
  "Fahrhebel glätten": "Smooth the power lever",
  "Hilft, wenn die Fahrstufe beim Bewegen kurz hin und her springt. Dafür kommt sie bis zu eine Zehntelsekunde später an.": "Helps if the power notch briefly jumps back and forth while you move the lever. In return it arrives up to a tenth of a second later.",
  "{spiel} starten": "Start {spiel}",

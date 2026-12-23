@@ -159,6 +159,8 @@ def test_setup_then_play(rig):
     adapter.set(2, 0)
     until(lambda: len(pressed()) == 7 and win.engine.out.held is None)
     assert presses[4:] == [e.BTN_NORTH] + [e.BTN_WEST] * 2
+    kinds = [kind for _, kind, _ in win.engine.recording()["events"]]
+    assert {"raw", "levers", "start", "key"} <= set(kinds)
     pad.close()
     win.home.games.setCurrentIndex(win.home.games.findData("retro"))
     until(lambda: win.engine.mode is None)

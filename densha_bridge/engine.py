@@ -38,10 +38,19 @@ class Engine(threading.Thread):
         self.connected = False
         self.mode = None
         self.error = None          # einmalige Meldung fuer die Oberflaeche
-        self._last = None
+        self.log = deque(maxlen=20000)      # die letzten Messwerte, siehe recording()
+        self._last = self._levers = None
         self._jobs = deque()
         self._quit = False
         self._reported = None
+
+    def note(self, kind, value):
+        self.log.append((round(time.monotonic(), 4), kind, value))
+
+    def recording(self):
+        """Was der Adapter gemeldet hat, was daraus gelesen und was gesendet wurde."""
+        return {"version": VERSION, "mode": self.mode, "smooth": self.smooth,
+                "device": self.device, "calibration": self.cal, "events": list(self.log)}
 
     # --- Auftraege aus der Oberflaeche
     def submit(self, func, *args):
@@ -77,6 +86,14 @@ class Engine(threading.Thread):
             self.error = str(err)
             return
         self._last = self.dec.notch
+        if isinstance(self.out, StepOut):
+            send = self.out.pad.set
+
+            def noted(name, down):
+                self.note("key", [name, int(down)])
+                send(name, down)
+            self.out.pad.set = noted
+        self.note("start", mode)
         self.layer = ButtonLayer(self.out)
         try:
             self.src.grab()
@@ -131,6 +148,7 @@ class Engine(threading.Thread):
         raw = {k: v for k, v in self.src.state.items() if v}
         if raw != self.raw:
             self.raw, self.raw_since = raw, time.monotonic()
+            self.note("raw", raw)
 
     def _search(self):
         pads = backend.gamepads()
@@ -174,6 +192,10 @@ class Engine(threading.Thread):
             now = time.monotonic()
             self.dec.update(self.src.state, now)
             self.pressed = self.dec.buttons(self.src.state)
+            levers = [self.dec.brake, self.dec.power]
+            if levers != self._levers:
+                self._levers = levers
+                self.note("levers", levers)
             if self.out and self.dec.notch != self._last:
                 self._last = self.dec.notch
                 self.layer.notch(self._last, now)
