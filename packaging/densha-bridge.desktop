@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Densha Bridge
+Comment=Use a Densha de GO! controller on the PC
+Comment[de]=Densha-de-GO!-Controller am PC nutzen
+Exec=densha-bridge
+Icon=densha-bridge
+Categories=Game;
+Terminal=false
+StartupWMClass=densha-bridge

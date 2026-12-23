@@ -1,0 +1,312 @@
+"""Hebel-Dekodierung und Ausgabelogik, unabhaengig vom Betriebssystem.
+
+Hebel-Kodierung und ZUIKI-Achsenwerte stammen aus der Dokumentation und den
+Projekten von Marc Riera (ddgo-converter, OpenBVE-Plugin DenshaDeGoInput).
+"""
+from collections import deque
+
+from .i18n import T
+
+
+class BridgeError(Exception):
+    """Fehler mit einem Text, der so in der Oberflaeche erscheint."""
+
+
+# Bremse: Stufe -> gedrueckte Leitungen (1=L1, 2=L2, 4=R1, 8=R2). 9 = Notbremse.
+BRAKE_BITS = {0: 14, 1: 13, 2: 12, 3: 11, 4: 10, 5: 9, 6: 8, 7: 7, 8: 6, 9: 0}
+BRAKE_FROM_BITS = {v: k for k, v in BRAKE_BITS.items()}
+# Fahrhebel: Stufe -> (Dreieck, Links, Rechts)
+POWER_BITS = {0: (0, 1, 1), 1: (1, 0, 1), 2: (0, 0, 1),
+              3: (1, 1, 0), 4: (0, 1, 0), 5: (1, 0, 0)}
+POWER_FROM_BITS = {v: k for k, v in POWER_BITS.items()}
+
+# Gemeinsame Stufe: -9 Notbremse, -8..-1 Bremse, 0 Neutral, 1..5 Fahren
+ZUIKI_Y = {-9: 0x00, -8: 0x05, -7: 0x13, -6: 0x20, -5: 0x2E, -4: 0x3C, -3: 0x49,
+           -2: 0x57, -1: 0x65, 0: 0x80, 1: 0x9F, 2: 0xB7, 3: 0xCE, 4: 0xE6, 5: 0xFF}
+
+BUTTONS = ("A", "B", "C", "START", "SELECT")
+
+
+def notch_name(n):
+    return T("NOTBREMSE") if n == -9 else "N" if n == 0 else f"B{-n}" if n < 0 else f"P{n}"
+
+
+def combine(brake, power):
+    """Zwei Hebel -> eine Stufe. Die Bremse hat immer Vorrang."""
+    return -brake if brake else power
+
+
+class CalibrationError(Exception):
+    pass
+
+
+def _vector(snaps, code):
+    return tuple(s.get(code, 0) for s in snaps)
+
+
+def analyse_brake(brake_snaps):
+    """10 Rohzustaende (geloest, B1..B8, Notbremse) -> Zuordnung der 4 Leitungen."""
+    codes = sorted(set().union(*brake_snaps))
+    brake = {}
+    for bit in (1, 2, 4, 8):
+        want = tuple(1 if BRAKE_BITS[n] & bit else 0 for n in range(10))
+        hits = [c for c in codes if c.startswith("K") and _vector(brake_snaps, c) == want]
+        if not hits:
+            raise CalibrationError(
+                T("Die Bremsstufen passen nicht zum bekannten Muster. Meist war ein Hebel nicht "
+                  "sauber eingerastet. Bitte diesen Hebel noch einmal durchgehen."))
+        brake[str(bit)] = hits[0]
+    return brake
+
+
+def analyse_power(power_snaps):
+    """6 Rohzustaende (N, P1..P5) -> Zuordnung der 3 Leitungen."""
+    codes = sorted(set().union(*power_snaps))
+    tri_want = tuple(POWER_BITS[n][0] for n in range(6))
+    tri = [c for c in codes if c.startswith("K") and _vector(power_snaps, c) == tri_want]
+    if not tri:
+        raise CalibrationError(
+            T("Der Fahrhebel passt nicht zum bekannten Muster. Bitte noch einmal durchgehen."))
+    power = {"tri": tri[0]}
+    left_want = tuple(POWER_BITS[n][1] for n in range(6))
+    right_want = tuple(POWER_BITS[n][2] for n in range(6))
+    left = [c for c in codes if c.startswith("K") and _vector(power_snaps, c) == left_want]
+    right = [c for c in codes if c.startswith("K") and _vector(power_snaps, c) == right_want]
+    if left and right:
+        power.update(kind="buttons", left=left[0], right=right[0])
+    else:
+        for c in (c for c in codes if c.startswith("A")):
+            n, p1, p2, p3, p4, p5 = _vector(power_snaps, c)
+            if p1 == p2 and p3 == p4 and len({p1, p3, p5}) == 3:
+                if n == p1:
+                    raise CalibrationError(
+                        T("Dieser Adapter meldet Neutral genauso wie P2. Das lässt sich nicht "
+                          "trennen, du brauchst einen anderen Adapter."))
+                power.update(kind="axis", axis=c, left=p3, right=p1,
+                             neutral="left" if n == p3 else "idle")
+                break
+        else:
+            raise CalibrationError(
+                T("Der Adapter liefert für den Fahrhebel keine brauchbaren Richtungen. "
+                  "Bitte noch einmal durchgehen, sonst anderen Adapter verwenden."))
+
+    return power
+
+
+class Decoder:
+    """Rohzustand -> entprellte Hebelstufen. Zeit wird uebergeben (testbar)."""
+    SETTLE = 0.03        # so lange muss eine Stufe anliegen
+    SETTLE_EB = 0.10     # Adapter melden kurz faelschlich Notbremse
+    SETTLE_GUESS = 0.25  # "nichts gedrueckt" weit weg von Neutral
+
+    def __init__(self, cal):
+        self.cal = cal
+        self.brake = self.power = None      # gueltige Stufen
+        self.seen_power = 0                 # zuletzt eindeutig gesehene Fahrstufe
+        self._pend = {"brake": None, "power": None}
+
+    def _raw_brake(self, s):
+        bits = sum(int(b) for b, c in self.cal["brake"].items() if s.get(c, 0))
+        return BRAKE_FROM_BITS.get(bits)    # None = zwischen zwei Rasten
+
+    def _raw_power(self, s):
+        """-> (Stufe oder None, noetige Haltezeit)"""
+        p = self.cal["power"]
+        tri = 1 if s.get(p["tri"], 0) else 0
+        if p["kind"] == "buttons":
+            left, right = (1 if s.get(p[k], 0) else 0 for k in ("left", "right"))
+            n = POWER_FROM_BITS.get((tri, left, right))
+        else:
+            v = s.get(p["axis"], 0)
+            left, right = int(v == p["left"]), int(v == p["right"])
+            n = POWER_FROM_BITS.get((tri, left, right))
+            # Steuerkreuz als Hat/Achse kann links+rechts (= Neutral) nicht darstellen
+            if p["neutral"] == "left" and n == 4 and self.seen_power < 3:
+                n = 0
+            if p["neutral"] == "idle" and n is None and not tri:
+                if self.seen_power <= 1:
+                    return 0, self.SETTLE
+                return 0, self.SETTLE_GUESS
+        if n is not None:
+            self.seen_power = n
+        return n, self.SETTLE
+
+    def _settle(self, which, value, hold, now):
+        if value is None or value == getattr(self, which):
+            self._pend[which] = None
+            return
+        pend = self._pend[which]
+        if pend is None or pend[0] != value:
+            self._pend[which] = pend = (value, now)
+        if now - pend[1] >= hold - 1e-9:
+            setattr(self, which, value)
+            if which == "power":
+                self.seen_power = value
+            self._pend[which] = None
+
+    def update(self, state, now):
+        b = self._raw_brake(state)
+        self._settle("brake", b, self.SETTLE_EB if b == 9 else self.SETTLE, now)
+        p, hold = self._raw_power(state)
+        self._settle("power", p, hold, now)
+
+    @property
+    def pending(self):
+        return any(self._pend.values())
+
+    @property
+    def notch(self):
+        if self.brake is None or self.power is None:
+            return None
+        return combine(self.brake, self.power)
+
+    def buttons(self, state):
+        return {n: bool(state.get(c, 0)) for n, c in self.cal["buttons"].items()}
+
+
+class StepOut:
+    """Relative Ausgabe: das Spiel bekommt Einzelschritte, wir zaehlen mit.
+
+    Der Zaehler wird geeicht, indem wir so oft "runter" senden, dass das Spiel sicher ganz
+    unten steht: beim ersten Hebelzug nach dem Verbinden und bei jeder Notbremsung.
+    'pad' muss set(name, down), dpad(axis, value) und close() koennen."""
+    PRESS, GAP = 0.05, 0.05     # auch bei 30 Bildern/s sicher ein Bild lang sichtbar
+    MAP = {}
+
+    def __init__(self, pad, up, down, eb, bottom, start=None):
+        self.pad, self.up, self.down, self.eb, self.bottom = pad, up, down, eb, bottom
+        self.target = start
+        self.current = None     # None = noch nicht geeicht
+        self.queue = deque()
+        self.held = None
+        self.next = 0.0
+
+    def rebind(self, up, down, eb):
+        """Andere Bedienelemente nehmen, ohne das Geraet abzumelden."""
+        if self.held is not None:
+            self.pad.set(self.held, False)
+            self.held = None
+        self.up, self.down, self.eb = up, down, eb
+        self.queue.clear()
+        self.current = None
+
+    def resync(self):
+        self.queue.clear()
+        if self.eb:
+            self.queue.append(self.eb)
+        self.queue.extend([self.down] * 16)
+        self.current = self.bottom
+
+    def notch(self, n, now):
+        if self.current is None or (n == -9 and self.target != -9):
+            self.resync()
+        self.target = n
+
+    def tick(self, now):
+        """True, solange noch Schritte ausstehen."""
+        if now < self.next:
+            return True
+        if self.held is not None:
+            self.pad.set(self.held, False)
+            self.held, self.next = None, now + self.GAP
+            return True
+        if self.queue:
+            name = self.queue.popleft()
+        elif self.current is None or self.target is None:
+            return False
+        else:
+            goal = max(self.target, self.bottom)
+            if goal == self.current:
+                return False
+            name = self.up if goal > self.current else self.down
+            self.current += 1 if goal > self.current else -1
+        self.pad.set(name, True)
+        self.held, self.next = name, now + self.PRESS
+        return True
+
+    def button(self, name, down):
+        target = self.MAP.get(name)
+        if target:
+            self.pad.set(target, down)
+
+    def dpad(self, axis, value):
+        self.pad.dpad(axis, value)
+
+    def close(self):
+        self.pad.close()
+
+
+# Womit das Spiel im Xbox-Modus die Stufen schaltet: (hoch, runter)
+XBOX_LEVERS = {"ls": ("LS_UP", "LS_DOWN"), "rs": ("RS_UP", "RS_DOWN"),
+               "dpad": ("DP_UP", "DP_DOWN"), "bumper": ("RB", "LB"), "trigger": ("RT", "LT")}
+XBOX_EB = ["", "X", "Y", "A", "B", "LB", "RB", "LT", "RT", "L3", "R3"]
+
+
+class XboxOut(StepOut):
+    MAP = {"A": "Y", "B": "A", "C": "B", "START": "START", "SELECT": "BACK"}
+
+    def __init__(self, pad, lever, eb, bottom, start=None):
+        super().__init__(pad, *XBOX_LEVERS[lever], eb, bottom, start)
+
+
+class KeyboardOut(StepOut):
+    ARROWS = {("x", -1): "LEFT", ("x", 1): "RIGHT", ("y", -1): "UP", ("y", 1): "DOWN"}
+
+    def __init__(self, pad, keys, bottom, start=None):
+        self.MAP = keys
+        super().__init__(pad, keys["hoch"], keys["runter"], keys["notbremse"], bottom, start)
+
+    def dpad(self, axis, value):
+        for v in (-1, 1):
+            self.pad.set(self.ARROWS[(axis, v)], value == v)
+
+
+class ButtonLayer:
+    """SELECT gehalten + A/B/C = Steuerkreuz hoch/runter/rechts, + START = neu eichen.
+    SELECT allein wird erst beim Loslassen gesendet."""
+    PADS = {"A": ("y", -1), "B": ("y", 1), "C": ("x", 1)}
+    TAP = 0.05
+
+    def __init__(self, out):
+        self.out = out
+        self.prev = dict.fromkeys(BUTTONS, False)
+        self.combo = False
+        self.active = {}        # Taste -> was sie ausgeloest hat
+        self.release_at = None
+
+    def update(self, now_state, now):
+        for name in ("SELECT", "A", "B", "C", "START"):
+            down, was = now_state[name], self.prev[name]
+            if down == was:
+                continue
+            if name == "SELECT":
+                if down:
+                    self.combo = False
+                elif not self.combo:
+                    self.out.button("SELECT", True)
+                    self.release_at = now + self.TAP
+            elif down:
+                if now_state["SELECT"]:
+                    self.combo = True
+                    if name == "START":
+                        self.active[name] = "resync"
+                        self.out.resync()
+                    else:
+                        self.active[name] = "pad"
+                        self.out.dpad(*self.PADS[name])
+                else:
+                    self.active[name] = "button"
+                    self.out.button(name, True)
+            else:
+                kind = self.active.pop(name, None)
+                if kind == "pad":
+                    self.out.dpad(self.PADS[name][0], 0)
+                elif kind == "button":
+                    self.out.button(name, False)
+        self.prev = dict(now_state)
+
+    def tick(self, now):
+        if self.release_at is not None and now >= self.release_at:
+            self.out.button("SELECT", False)
+            self.release_at = None
+        return self.release_at is not None
