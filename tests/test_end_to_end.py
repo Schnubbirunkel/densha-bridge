@@ -104,7 +104,7 @@ def test_setup_then_play(rig):
             assert wiz.pos == pos + 1
 
     win.home.radios["xbox"].setChecked(True)
-    until(lambda: win.home.toggle.isEnabled())
+    until(lambda: win.home.toggle.isEnabled() and win.engine.dec.notch == 0)
     win.home.toggle.click()
     until(lambda: win.engine.mode == "xbox")
     time.sleep(0.5)
