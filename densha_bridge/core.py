@@ -243,7 +243,8 @@ XBOX_EB = ["", "X", "Y", "A", "B", "LB", "RB", "LT", "RT", "L3", "R3"]
 
 
 class XboxOut(StepOut):
-    MAP = {"A": "Y", "B": "A", "C": "B", "START": "START", "SELECT": "BACK"}
+    # Im Spiel: A = Hupe und Bestaetigen, B = Zurueck, X = Notbremse, Y = Neustart (Casual)
+    MAP = {"A": "A", "B": "B", "C": "Y", "START": "START", "SELECT": "BACK"}
 
     def __init__(self, pad, lever, eb, bottom, start=None):
         super().__init__(pad, *XBOX_LEVERS[lever], eb, bottom, start)

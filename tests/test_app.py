@@ -29,7 +29,8 @@ def window(tmp_path, monkeypatch):
 def test_old_config_is_kept_and_language_switches(window):
     win, app, path = window
     assert win.cfg["calibration"]["power"]["tri"] == "K5"
-    assert win.home.mode() == "xbox" and win.home.lever.currentData() == "ls"
+    assert win.home.mode() == "xbox" and win.home.lever.currentData() == "trigger"
+    assert win.home.eb.currentData() == "X"
     assert win.cfg["keys"]["hoch"] == "W" and win.cfg["keys"]["notbremse"] == ""
     win.poll()
     assert win.home.setup.text() == "Neu einrichten"

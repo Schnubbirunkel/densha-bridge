@@ -74,6 +74,16 @@ def test_emergency_recovers_lost_steps():
     assert game.notch == 2
 
 
+def test_emergency_button_is_sent_once():
+    game, sent = Game("RT", "LT", 5), []
+    press = game.set
+    game.set = lambda name, down: (sent.append(name) if down else None, press(name, down))
+    out = XboxOut(game, "trigger", "X", -8, start=0)
+    out.notch(-9, 0)
+    settle(out)
+    assert sent[0] == "X" and sent.count("X") == 1 and game.notch == -8
+
+
 def test_rebind_while_running():
     game = Game("RB", "LB")
     out = XboxOut(game, "ls", "", -8, start=0)

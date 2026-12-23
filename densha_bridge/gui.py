@@ -21,7 +21,7 @@ from .i18n import LANGS, T, set_lang
 from .util import CONFIG, ICON, VERSION, WINDOWS, clean_env, load_config, save_config
 
 DEFAULTS = {
-    "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "ls", "xbox_eb": "",
+    "mode": backend.DEFAULT_MODE, "bottom": -8, "xbox_lever": "trigger", "xbox_eb": "X",
     "keys": {"hoch": "W", "runter": "S", "notbremse": "", "A": "H", "B": "SPACE", "C": "ENTER",
              "START": "ESC", "SELECT": "R"}}
 
@@ -345,9 +345,9 @@ class Home(QWidget):
         right.addWidget(self.copy)
 
         self.lever = QComboBox()
-        for key, text in (("ls", T("Linker Stick hoch/runter")), ("rs", T("Rechter Stick hoch/runter")),
-                          ("dpad", T("Steuerkreuz hoch/runter")), ("bumper", "RB / LB"),
-                          ("trigger", "RT / LT")):
+        for key, text in (("trigger", "RT / LT"), ("dpad", T("Steuerkreuz hoch/runter")),
+                          ("ls", T("Linker Stick hoch/runter")),
+                          ("rs", T("Rechter Stick hoch/runter")), ("bumper", "RB / LB")):
             self.lever.addItem(text, key)
         self.eb = QComboBox()
         for key in XBOX_EB:
