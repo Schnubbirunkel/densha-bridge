@@ -72,6 +72,42 @@ def test_worn_power_contacts_do_not_show_false_notches():
             assert seen == [a, b], (kind, order, gap)
 
 
+def play_power(steps, smooth=False, kind="idle"):
+    """[(Leitungen, Sekunden)] -> [(uebernommene Fahrstufe, Zeitpunkt)]"""
+    d = Decoder({"brake": {str(k): v for k, v in LINES.items()}, "power": power_cal(kind)})
+    d.smooth = smooth
+    now, seen = 0.0, []
+    for lines, seconds in steps:
+        for _ in range(round(seconds / 0.004)):
+            d.update(power_raw(kind, lines), now)
+            now += 0.004
+            if d.power is not None and (not seen or seen[-1][0] != d.power):
+                seen.append((d.power, now))
+    return seen
+
+
+def test_triangle_alone_between_notches_is_not_p5():
+    """Aus Svens Video: zwischen P1 und P2 blieb bis zu 0,3 s nur Dreieck uebrig."""
+    tri = (1, 0, 0)
+    for smooth, kind in product((False, True), ("buttons", "idle", "left")):
+        for a, b in ((1, 2), (2, 1), (1, 0), (3, 4), (3, 2), (1, 3)):
+            way = [(POWER_BITS[n], 0.3) for n in range(a + 1)]
+            seen = play_power(way + [(tri, 0.3), (POWER_BITS[b], 0.6)], smooth, kind)
+            assert [n for n, _ in seen] == [*range(a + 1), b], (smooth, kind, a, b)
+
+
+def test_real_p5_stays_quick():
+    """P4 war nur einen Report lang zu sehen, trotzdem gilt P5 sofort."""
+    way = [(POWER_BITS[0], 0.3)] + [(POWER_BITS[n], 0.016) for n in range(1, 5)]
+    start = sum(t for _, t in way)
+    n, when = play_power(way + [(POWER_BITS[5], 0.5)])[-1]
+    assert n == 5 and when - start < 0.05
+
+
+def test_p5_is_accepted_even_without_p4():
+    assert play_power([(POWER_BITS[0], 0.3), (POWER_BITS[5], 1.5)])[-1][0] == 5
+
+
 class Game:
     """Zaehlt mit wie das Spiel: ein Druck = eine Stufe, von B8 bis P5."""
     def __init__(self, up, down, notch=-8):

@@ -98,13 +98,14 @@ class Decoder:
     SETTLE = 0.03        # so lange muss eine Stufe anliegen
     SETTLE_POWER = 0.12  # Fahrstufe, die auch nur ein Zwischenbild beim Umschalten sein kann
     SETTLE_EB = 0.20     # Adapter melden kurz faelschlich Notbremse, im Spiel waere das das Ende
+    SETTLE_JUMP = 1.0    # P5, ohne dass der Hebel vorher bei P4 war
     SETTLE_GUESS = 0.25  # "nichts gedrueckt" weit weg von Neutral
 
     def __init__(self, cal):
         self.cal = cal
         self.smooth = True                  # Zwischenbilder des Fahrhebels abwarten
         self.brake = self.power = None      # gueltige Stufen
-        self.seen_power = 0                 # zuletzt eindeutig gesehene Fahrstufe
+        self.near = 0                       # Fahrstufe, bei der der Hebel zuletzt sicher war
         self._pend = {"brake": None, "power": None}
 
     def _raw_brake(self, s):
@@ -123,14 +124,20 @@ class Decoder:
             left, right = int(v == p["left"]), int(v == p["right"])
             n = POWER_FROM_BITS.get((tri, left, right))
             # Steuerkreuz als Hat/Achse kann links+rechts (= Neutral) nicht darstellen
-            if p["neutral"] == "left" and n == 4 and self.seen_power < 3:
+            if p["neutral"] == "left" and n == 4 and self.near < 3:
                 n = 0
             if p["neutral"] == "idle" and n is None and not tri:
-                if self.seen_power <= 1:
+                if self.near <= 1:
                     return 0, self.SETTLE
                 return 0, self.SETTLE_GUESS
-        if n is not None:
-            self.seen_power = n
+        if n is None:
+            return None, self.SETTLE
+        if n and abs(n - self.near) <= 1:
+            self.near = n       # auch wenn die Stufe zum Uebernehmen zu kurz da war
+        elif n == 5 and self.power not in (None, 4):
+            # P5 ist Dreieck allein. Das bleibt auch neben P1 und P3 uebrig, wenn zwischen zwei
+            # Rasten der andere Kontakt schon offen ist (gemessen: bis 0,3 s).
+            return n, self.SETTLE_JUMP
         return n, self.SETTLE
 
     def _lines(self, n):
@@ -162,7 +169,7 @@ class Decoder:
         if now - pend[1] >= hold - 1e-9:
             setattr(self, which, value)
             if which == "power":
-                self.seen_power = value
+                self.near = value
             self._pend[which] = None
 
     def update(self, state, now):
